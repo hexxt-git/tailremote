@@ -1,30 +1,20 @@
 import { readStorage, writeStorage } from './api.js';
-
-/** Sets of on-screen controls and what can be switched in each. */
-export const CONTROL_PRESETS = {
-  mouse: ['clicks', 'spaces'],
-  controller: ['spaces', 'clicks', 'scroll', 'mirror'],
-  thumbs: ['spaces', 'clicks', 'scroll', 'mirror'],
-  edge: ['spaces', 'clicks', 'scroll', 'mirror'],
-  spaces: ['overview'],
-  minimal: ['spaces', 'mirror'],
-};
-export const controlKey = (preset, toggle) => `controls.${preset}.${toggle}`;
+import { LAYOUT_IDS } from './layouts.js';
 
 /** Allowed values, default first. Ranges are `{ min, max, step, value }`. */
 export const SETTINGS = {
-  controls: Object.keys(CONTROL_PRESETS),
-  ...Object.fromEntries(Object.entries(CONTROL_PRESETS).flatMap(([preset, toggles]) => toggles.map((toggle) => (
-    [controlKey(preset, toggle), toggle === 'mirror' ? ['off', 'on'] : ['on', 'off']]
-  )))),
+  controls: LAYOUT_IDS,
+  controlsSide: ['normal', 'swapped'],
+  lookSpeed: { min: 0.3, max: 3, step: 0.1, value: 1 },
   keyboard: ['custom', 'system'],
-  keyboardStyle: ['soft', 'flat', 'open'],
+  keyboardStyle: ['flat', 'soft', 'open'],
   keyboardSide: ['right', 'left'],
   keyboardWidth: { min: 40, max: 65, step: 1, value: 50 },
   keyHaptics: ['on', 'off'],
   keyRepeat: ['on', 'off'],
   modifierMode: ['sticky', 'hold'],
-  functionRow: ['on', 'off'],
+  numberRow: ['on', 'off'],
+  functionRow: ['off', 'on'],
   pointerSpeed: { min: 0.5, max: 3, step: 0.1, value: 1 },
   scrollSpeed: { min: 0.5, max: 3, step: 0.1, value: 1 },
   naturalScroll: ['on', 'off'],
@@ -34,6 +24,15 @@ export const SETTINGS = {
   frameRate: ['auto', '60', '30'],
   codec: ['auto', 'H264', 'H265'],
   toolbarDelay: ['2', '5', '10'],
+  uploadTo: ['paste', 'downloads', 'desktop'],
+};
+
+/** Values stored by earlier versions, under the name they have now. */
+const RENAMED = {
+  controls: {
+    mouse: 'desktop.mouseSpaces', controller: 'desktop.stick', thumbs: 'desktop.thumbs',
+    edge: 'reading.strip', spaces: 'desktop.spaces', minimal: 'desktop.minimal',
+  },
 };
 
 const storageKey = (name) => 'tailremote.setting.' + name;
@@ -42,7 +41,10 @@ const listeners = new Map();
 function normalise(name, raw) {
   const spec = SETTINGS[name];
   if (!spec) throw new Error('unknown setting: ' + name);
-  if (Array.isArray(spec)) return spec.includes(raw) ? raw : spec[0];
+  if (Array.isArray(spec)) {
+    const value = RENAMED[name]?.[raw] ?? raw;
+    return spec.includes(value) ? value : spec[0];
+  }
   const number = raw === null || raw === '' ? NaN : Number(raw);
   return Number.isFinite(number) ? Math.min(spec.max, Math.max(spec.min, number)) : spec.value;
 }

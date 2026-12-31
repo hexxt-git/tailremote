@@ -41,6 +41,8 @@ export function installTouchInput({
   isCapturingPaste,
   crossEdge,
   trackEdgeDwell,
+  isLooking = () => false,
+  look,
 }) {
   const { latched } = state;
   const mouseDock = document.getElementById('mouseDock');
@@ -92,6 +94,7 @@ export function installTouchInput({
   function onHardwarePointer(event) {
     if (event.pointerType === 'mouse' && !hardwarePointer) {
       hardwarePointer = true;
+      document.body.classList.add('real-mouse');
       renderCursor();
     }
   }
@@ -587,6 +590,7 @@ export function installTouchInput({
       if (!touchViewer || !zoom.frame) return;
       if (hardwarePointer) {
         hardwarePointer = false;
+        document.body.classList.remove('real-mouse');
         renderCursor();
       }
       if (event.cancelable) event.preventDefault();
@@ -624,6 +628,7 @@ export function installTouchInput({
       if (document.activeElement !== softKeyboard) stage.focus({ preventScroll: true });
       const dragArm = Boolean(
         !direct &&
+        !isLooking() &&
         count === 1 &&
         !state.buttons &&
         lastTap &&
@@ -675,6 +680,8 @@ export function installTouchInput({
           gesture.target = pointAt(p.x, p.y);
           if (!gesture.target) return;
           state.pos = gesture.target;
+        } else if (isLooking()) {
+          return;
         } else {
           moveMouse(0, 0);
           pointer('move', 0, modifiers());
@@ -767,7 +774,9 @@ export function installTouchInput({
           g.last = p;
           return;
         }
-        if (g.kind === 'pan' || (g.direct && !g.drag)) {
+        if (isLooking() && g.count === 1) {
+          look(dx, dy);
+        } else if (g.kind === 'pan' || (g.direct && !g.drag)) {
           zoom.panBy(dx, dy, g.direct && g.count === 1);
           if (g.direct && g.count === 1) trackVelocity(g, dx, dy);
         } else {
@@ -796,8 +805,13 @@ export function installTouchInput({
       stopEdgeAutoPan();
       clearTimeout(holdTimer);
       if (event.targetTouches.length) return;
+      // A thumb that rested on a game's picture was aiming, so lifting it must not click.
+      const rested = isLooking() && gesture.count === 1 && performance.now() - gesture.startedAt > 300;
       if (gesture.drag) dropDrag();
-      else if (gesture.kind === 'oneHandZoom') {
+      else if (rested) {
+        gesture = null;
+        return;
+      } else if (gesture.kind === 'oneHandZoom') {
         zoom.settle?.();
       } else if (gesture.kind === 'pinch' || gesture.kind === 'pan') {
         zoom.settle?.();

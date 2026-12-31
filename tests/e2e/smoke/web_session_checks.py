@@ -10,7 +10,7 @@ from .web_refresh_checks import run_refresh_rate_checks
 from .web_webkit_checks import run_webkit_jitter_buffer_check
 
 
-_NO_WEBRTC_TITLE = "This browser cannot show the remote desktop. Try another browser."
+_NO_WEBRTC_TITLE = 'Video isn’t supported here'
 
 
 def _run_missing_webrtc_case(ws_url: str, url: str, offer_requests: list, stub_js: str, label: str) -> None:

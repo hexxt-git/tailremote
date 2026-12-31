@@ -1,4 +1,7 @@
+import { api } from './api.js';
+import { supports } from './compat.js';
 import { t } from './i18n.js';
+import { getSetting } from './settings.js';
 import { installClipboard } from './transfer-clipboard.js';
 import { createTransferQueue } from './transfer-queue.js';
 
@@ -96,7 +99,7 @@ async function collectDroppedItems(entries, fallbackFiles) {
   return { items, topLevelNames };
 }
 
-export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostName, restoreStageFocus }) {
+export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHost, getHostName, restoreStageFocus }) {
   let toastTimer = null;
   let toastHideTimer = null;
   let stageInteractionSeq = 0;
@@ -269,6 +272,20 @@ export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostNa
   });
   const enqueueDropJob = createTransferQueue(showTransferToast, (files, autoPaste) =>
     clipboard.commitDroppedFiles(files, autoPaste, stageInteractionSeq));
+
+  /** Uploads picked files, then pastes them into the app in front, or leaves them ready to paste. */
+  async function attachFiles(list) {
+    const files = Array.from(list);
+    if (!files.length) return;
+    const { items, topLevelNames } = await collectDroppedItems([], files);
+    const destination = getSetting('uploadTo');
+    if (destination !== 'paste') return enqueueDropJob(items, topLevelNames, destination);
+    const host = getHost?.();
+    const app = supports(host, 'focusedPaste') ? await api('/api/focused-app').catch(() => null) : null;
+    enqueueDropJob(items, topLevelNames, 'clipboard', {
+      autoPaste: { focusPid: app?.pid, appLabel: app?.name, pasteShortcut: host?.platform === 'macos' ? '⌘V' : 'Ctrl+V' },
+    });
+  }
 
   // Non-blocking compact bottom drop dock + dynamic cursor-following target badge
   const dropDock = $('dropDock');
@@ -641,6 +658,7 @@ export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostNa
   return {
     showToast: (text, opts) =>
       showTransferToast(text, typeof opts === 'number' ? { autoHideMs: opts } : (opts || {})),
+    attachFiles,
     hideToast: hideTransferToast,
     resetSession: clipboard.resetSession,
     hasActionToast: () => !$('transferToast').hidden && (!$('transferToastAction').hidden || surfaceOpen),

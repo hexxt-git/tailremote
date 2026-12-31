@@ -1,9 +1,32 @@
+import { layoutChoices, previewLayout } from './controls.js';
 import { t } from './i18n.js';
 import { canSwapCtrlCmd } from './input.js';
+import { layoutOf } from './layouts.js';
 import { el, glyph } from './panel-stream.js';
-import { CONTROL_PRESETS, SETTINGS, controlKey, getSetting, setSetting } from './settings.js';
+import { SETTINGS, getSetting, setSetting } from './settings.js';
+import { previewKeyboard } from './split-keyboard.js';
 
 const CLOSE = 'm4.25 4.25 7.5 7.5m0-7.5-7.5 7.5';
+const BACK = 'm9.750 4.250-3.750 3.750 3.750 3.750';
+const NEXT = 'm6.250 4.250 3.750 3.750-3.750 3.750';
+const LAYOUT_PREVIEW = { width: 440, height: 248 };
+const KEYBOARD_PREVIEW = { width: 330, height: 220 };
+
+const layoutName = (id) => `${t('layouts.' + id.split('.')[0])} · ${t('layouts.' + id)}`;
+
+// Previews are drawn at full size and scaled down to whatever width they get.
+const thumbs = new ResizeObserver((entries) => {
+  for (const { target, contentRect } of entries) target.style.setProperty('--shrink', contentRect.width / Number(target.dataset.width));
+});
+function thumb(content, { width, height }) {
+  const node = el('span', null, 'setThumb');
+  node.dataset.width = width;
+  node.style.aspectRatio = `${width} / ${height}`;
+  Object.assign(content.style, { width: width + 'px', height: height + 'px' });
+  node.append(content);
+  thumbs.observe(node);
+  return node;
+}
 
 /** A `session` row belongs to the live connection, so it only counts while it is usable. */
 export const isChanged = (row) => row.read() !== row.initial && !(row.session && row.state() !== '');
@@ -60,7 +83,8 @@ function describeSections(ctx) {
   return [
     ['keyboard', [
       stored('keyboard', { state: touchOnly }),
-      stored('keyboardStyle', { state: customOnly }),
+      stored('keyboardStyle', { kind: 'looks', state: customOnly }),
+      onOff('numberRow', { state: customOnly }),
       onOff('functionRow', { state: customOnly }),
       stored('modifierMode', { hint: true, state: customOnly }),
       onOff('keyRepeat', { state: customOnly }),
@@ -94,15 +118,15 @@ function describeSections(ctx) {
       onOff('naturalScroll', { state: touchOnly }),
     ]],
     ['controls', [
-      stored('controls', { kind: 'select', state: touchOnly }),
-      ...Object.entries(CONTROL_PRESETS).flatMap(([preset, toggles]) => toggles.map((toggle) => onOff(controlKey(preset, toggle), {
-        label: 'settings.control.' + toggle,
-        state: () => {
-          if (!touchViewer || getSetting('controls') !== preset) return null;
-          if (['spaces', 'overview'].includes(toggle)) return isMac() ? '' : null;
-          return ['clicks'].includes(toggle) ? trackpadOnly() : '';
-        },
-      }))),
+      stored('controls', { kind: 'layout', choices: () => layoutChoices(isMac()), state: touchOnly }),
+      range('lookSpeed', times, { state: () => (touchViewer && layoutOf(getSetting('controls')).look ? '' : null) }),
+      {
+        ...stored('controlsSide', { state: () => (touchViewer && !layoutOf(getSetting('controls')).page ? '' : null) }),
+        kind: 'switch',
+        initial: false,
+        read: () => getSetting('controlsSide') === 'swapped',
+        write: (on) => setSetting('controlsSide', on ? 'swapped' : 'normal'),
+      },
       stored('dockSize', { options: ['small', 'normal', 'large'], state: touchOnly }),
     ]],
     ['display', [
@@ -164,6 +188,9 @@ function describeSections(ctx) {
         state: () => (ctx.getCurrent()?.id ? '' : t('settings.needConnection')),
       },
     ]],
+    ['files', [
+      stored('uploadTo', { kind: 'select' }),
+    ]],
     ['toolbar', [
       {
         id: 'pinned',
@@ -180,7 +207,28 @@ function describeSections(ctx) {
   ];
 }
 
-function renderRow(row, commit) {
+const layoutThumb = (id) => thumb(previewLayout(id), LAYOUT_PREVIEW);
+
+/** Cards to pick from by looks. Returns the grid and a function that marks the chosen one. */
+function pictureGrid(options, { picture, name, hint, pick }) {
+  const grid = el('div', null, 'setCards');
+  const cards = options.map((value) => {
+    const card = el('button', null, 'setCardButton');
+    card.type = 'button';
+    const text = el('span', null, 'setCardText');
+    text.append(el('span', name(value), 'setLabel'));
+    const note = hint?.(value);
+    if (note) text.append(el('small', note, 'setHint'));
+    card.append(picture(value), text);
+    card.onclick = () => pick(value);
+    grid.append(card);
+    return card;
+  });
+  const show = (chosen) => cards.forEach((card, i) => card.setAttribute('aria-pressed', String(options[i] === chosen)));
+  return { grid, cards, show };
+}
+
+function renderRow(row, commit, openPage) {
   const labelId = 'set-' + row.id;
   const label = el('span', t(row.label ?? 'settings.' + row.id), 'setLabel');
   label.id = labelId;
@@ -196,10 +244,53 @@ function renderRow(row, commit) {
   if (row.kind === 'link') {
     node = el('button', null, 'setRow');
     node.type = 'button';
-    node.append(text, glyph('m6.25 4.25 3.75 3.75-3.75 3.75'));
+    node.append(text, glyph(NEXT));
     node.onclick = () => row.write();
     controls = [node];
     show = () => {};
+  } else if (row.kind === 'layout') {
+    node = el('button', null, 'setRow setLayout');
+    node.type = 'button';
+    const chosen = el('small', null, 'setHint');
+    text.append(chosen);
+    const picture = el('span', null, 'setPicture');
+    node.append(picture, text, glyph(NEXT));
+    controls = [node];
+    let shown = '';
+    show = (value) => {
+      if (value === shown) return;
+      shown = value;
+      chosen.textContent = layoutName(value);
+      picture.replaceChildren(layoutThumb(value));
+    };
+    node.onclick = () => openPage(t('settings.controls'), () => {
+      const views = row.choices().map(([group, ids]) => {
+        const section = el('section', null, 'setSection');
+        const view = pictureGrid(ids, {
+          picture: layoutThumb,
+          name: (id) => t('layouts.' + id),
+          hint: (id) => t(`layouts.${id}.hint`),
+          pick(id) {
+            commit(row, id);
+            for (const other of views) other.show(id);
+          },
+        });
+        section.append(el('h3', t('layouts.' + group)), view.grid);
+        return { section, ...view };
+      });
+      for (const view of views) view.show(row.read());
+      return views.map((view) => view.section);
+    });
+  } else if (row.kind === 'looks') {
+    node = el('div', null, 'setRow setLooks');
+    const view = pictureGrid(row.options, {
+      picture: (style) => thumb(previewKeyboard(style, KEYBOARD_PREVIEW), KEYBOARD_PREVIEW),
+      name: optionLabel, pick: (value) => commit(row, value),
+    });
+    view.grid.setAttribute('role', 'group');
+    view.grid.setAttribute('aria-labelledby', labelId);
+    node.append(text, view.grid);
+    ({ cards: controls, show } = view);
   } else if (row.kind === 'switch') {
     node = el('button', null, 'setRow');
     node.type = 'button';
@@ -276,7 +367,13 @@ export function renderSettingsPanel(ctx) {
   close.setAttribute('aria-label', t('settings.close'));
   close.append(glyph(CLOSE));
   close.onclick = ctx.closePanel;
-  header.append(el('h2', t('settings.title')), close);
+  const title = el('h2', t('settings.title'));
+  const backButton = el('button', null, 'setClose setBack');
+  backButton.type = 'button';
+  backButton.hidden = true;
+  backButton.setAttribute('aria-label', t('settings.back'));
+  backButton.append(glyph(BACK));
+  header.append(backButton, title, close);
 
   const reset = el('button', null, 'setRow setReset');
   reset.type = 'button';
@@ -311,19 +408,48 @@ export function renderSettingsPanel(ctx) {
     sync();
   };
 
+  const body = el('div', null, 'setBody');
+  const scroller = ctx.content.closest('dialog');
+  let page = null;
+  function openPage(name, build) {
+    page = el('div', null, 'setBody');
+    page.returnTo = { top: scroller?.scrollTop ?? 0, focus: document.activeElement };
+    page.append(...build());
+    body.hidden = true;
+    body.after(page);
+    title.textContent = name;
+    backButton.hidden = false;
+    if (scroller) scroller.scrollTop = 0;
+    page.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'center' });
+    backButton.focus({ preventScroll: true });
+  }
+  function back() {
+    if (!page) return false;
+    const { top, focus } = page.returnTo;
+    page.remove();
+    page = null;
+    body.hidden = false;
+    title.textContent = t('settings.title');
+    backButton.hidden = true;
+    if (scroller) scroller.scrollTop = top;
+    focus?.focus?.({ preventScroll: true });
+    return true;
+  }
+  backButton.onclick = back;
+
   for (const [name, list] of describeSections(ctx)) {
     const section = el('section', null, 'setSection');
-    const title = el('h3', t('settings.section.' + name));
-    title.id = 'set-section-' + name;
-    section.setAttribute('aria-labelledby', title.id);
+    const heading = el('h3', t('settings.section.' + name));
+    heading.id = 'set-section-' + name;
+    section.setAttribute('aria-labelledby', heading.id);
     const card = el('div', null, 'setCard');
     for (const row of list) {
-      const view = renderRow(row, commit);
+      const view = renderRow(row, commit, openPage);
       rows.push(row);
       views.push(view);
       card.append(view.node);
     }
-    section.append(title, card);
+    section.append(heading, card);
     sections.push(section);
   }
   const footer = el('div', null, 'setSection');
@@ -331,9 +457,8 @@ export function renderSettingsPanel(ctx) {
   card.append(reset);
   footer.append(card, status);
 
-  const body = el('div', null, 'setBody');
   body.append(...sections, footer);
   ctx.content.append(header, body);
   sync();
-  return { sync };
+  return { sync, back };
 }

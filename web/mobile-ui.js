@@ -2,7 +2,7 @@ import { readStorage, writeStorage } from './api.js';
 import { bindSpaces, bindWheel, installControls } from './controls.js';
 import { clickHaptic, keyHaptic } from './haptics.js';
 import { t } from './i18n.js';
-import { controlKey, getSetting, onSetting, setSetting } from './settings.js';
+import { getSetting, onSetting, setSetting } from './settings.js';
 import { installSplitKeyboard } from './split-keyboard.js';
 
 const $ = (id) => document.getElementById(id);
@@ -22,6 +22,7 @@ const KEY_ICONS = {
   ShiftLeft: '<path d="M9 19v-6H5l7-8 7 8h-4v6z"/>',
   MetaLeft: '<path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"/>',
   custom: '<rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M12 5v14M15 9h.01M18.5 9h.01M15 12h.01M18.5 12h.01M15 15.5h3.5"/>',
+  attach: '<path d="m21.440 11.050-9.190 9.190a6 6 0 0 1-8.490-8.490l8.570-8.570A4 4 0 1 1 18 8.840l-8.590 8.570a2 2 0 0 1-2.830-2.830l8.490-8.480"/>',
   hide: '<rect x="2" y="3" width="20" height="12" rx="2"/><path d="M6 7h.01M10 7h.01M14 7h.01M18 7h.01M8 11h8M9 19l3 3 3-3"/>',
 };
 
@@ -41,6 +42,7 @@ export function installMobileUI({
   save,
   closePanel,
   restoreStageFocus,
+  attach,
 }) {
   const mouseDock = $('mouseDock');
   const dockKeyboard = $('dockKeyboard');
@@ -81,8 +83,9 @@ export function installMobileUI({
       mouseDock.style.transform = '';
     }
     const isMac = getHost()?.platform === 'macos';
-    const mouseSet = getSetting('controls') === 'mouse';
-    const dockOn = mouseOn && mouseSet && getSetting(controlKey('mouse', 'clicks')) === 'on';
+    const layout = getSetting('controls');
+    const mouseSet = layout.startsWith('desktop.mouse');
+    const dockOn = mouseOn && mouseSet;
     $('viewer').dataset.dock = getSetting('dockSize');
     setDockHidden(mouseDock, !dockOn || kbOpen);
     mouseDock.hidden = false;
@@ -94,14 +97,14 @@ export function installMobileUI({
     }
     if (dockSpaces) {
       setDockHidden(dockSpaces, kbOpen);
-      dockSpaces.hidden = !mouseSet || !isMac || getSetting(controlKey('mouse', 'spaces')) === 'off';
+      dockSpaces.hidden = layout !== 'desktop.mouseSpaces' || !isMac;
     }
     controls?.update({ hidden: kbOpen, direct: !mouseOn, keyboardOpen: Boolean(splitKeyboard?.isOpen), mac: isMac });
     mouseButton.setAttribute('aria-pressed', String(mouseOn));
     if (mouseOn) input.showCursor();
     else input.syncCursor();
   }
-  for (const name of ['controls', controlKey('mouse', 'clicks'), controlKey('mouse', 'spaces'), 'dockSize']) onSetting(name, refreshTouchMode);
+  for (const name of ['controls', 'dockSize']) onSetting(name, refreshTouchMode);
 
   mouseButton.addEventListener('pointerdown', () => {
     input.flushPendingTap?.();
@@ -364,7 +367,11 @@ export function installMobileUI({
     addCombo('KeyV', 'Paste');
     addCombo('KeyZ', 'Undo', 'keyBarSplit');
     addTap('ArrowUp', 'Up');
-    if (platform === 'macos' && splitKeyboard) {
+    // The rows have eight cells. Attach fills whichever one the Mac keyboard key leaves open.
+    const addAttach = () => addKey('attach', t('toolbar.attach'), attach);
+    const offerCustom = Boolean(platform === 'macos' && splitKeyboard);
+    if (!offerCustom) addAttach();
+    else {
       addKey('custom', t('keys.custom'), () => {
         setSetting('keyboard', 'custom');
         resetKeyboardUi({ closeInput: true });
@@ -386,6 +393,7 @@ export function installMobileUI({
     addTap('ArrowLeft', 'Left', 'keyBarSplit');
     addTap('ArrowDown', 'Down');
     addTap('ArrowRight', 'Right');
+    if (offerCustom) addAttach();
   }
 
   function onSoftKeyboardOpened() {
@@ -441,7 +449,7 @@ export function installMobileUI({
     }
   };
   if (touchViewer && $('controls')) {
-    controls = installControls({ root: $('controls'), input, keyboardButton: dockKeyboard, toggleKeyboard: toggleSoftKeyboard });
+    controls = installControls({ root: $('controls'), input, toggleKeyboard: toggleSoftKeyboard });
   }
   if (dockKeyboard) {
     dockKeyboard.onclick = (e) => {
@@ -453,7 +461,10 @@ export function installMobileUI({
   return {
     refreshTouchMode,
     isKeyboardOpen: () => Boolean(splitKeyboard?.isOpen),
-    releaseKeys: () => splitKeyboard?.releaseAll(),
+    releaseKeys() {
+      splitKeyboard?.releaseAll();
+      controls?.releaseAll();
+    },
     closeKeyboard() {
       if (!splitKeyboard?.isOpen) return false;
       splitKeyboard.close();

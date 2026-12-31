@@ -17,6 +17,17 @@ export function parseAddress(text) {
   return url.origin;
 }
 
+/** Computers other saved ones can see, without the saved ones and without repeats. */
+export function newPeers(lists, savedOrigins) {
+  const found = new Map();
+  for (const peer of lists.flat()) {
+    const origin = peer?.available ? parseAddress(peer.url) : null;
+    if (!origin || savedOrigins.includes(origin) || found.has(origin)) continue;
+    found.set(origin, { origin, name: String(peer.name || hostOf(origin).split('.')[0]), os: String(peer.os || '') });
+  }
+  return [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export const hostOf = (origin) => new URL(origin).hostname;
 
 export function ago(time, now = Date.now()) {

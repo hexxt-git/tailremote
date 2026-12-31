@@ -1,7 +1,9 @@
 import { api, readStorage, writeStorage } from './api.js';
 import { canReceiveHEVC, setAudioOffer } from './codec.js';
+import { outdatedSide, supports } from './compat.js';
 import { bumpDisplayModeVersion, fitStrip, neighbourDisplay, normalizeMacVirtualTarget, resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget } from './display-mode.js';
 import { installDisplaySwitcher } from './display-switcher.js';
+import { clickHaptic } from './haptics.js';
 import { initLanguage, onLanguageChange, t } from './i18n.js';
 import { createZoom, createDesktopView } from './zoom.js';
 import { installInput } from './input.js';
@@ -422,6 +424,13 @@ function startViewer() {
       }
       overlay.receiveHostUpdate(host.update);
       if (overlay.hostUpdating) return;
+      $('fillButton').hidden = !supports(host, 'windowFill');
+      const outdated = outdatedSide(host);
+      if (outdated) {
+        const message = outdated === 'host' ? 'conn.hostOutdated' : window.__trApp ? 'conn.appOutdated' : 'conn.pageOutdated';
+        overlay.showConnection(t(message, { name: host.name || t('conn.computer') }), true);
+        return;
+      }
       if (host.sessionLocked) { overlay.showLocked(); return; }
       if (host.sameDevice) {
         overlay.showConnection(t('conn.sameDevice'), true);
@@ -827,10 +836,12 @@ function startViewer() {
     // The Android back button. True means something on this page was closed.
     window.__trBack = () => {
       if (!panel.open) return closeKeyboard();
-      panels.closePanel();
+      if (!panels.back()) panels.closePanel();
       return true;
     };
   }
+  // A key held on screen would stay down behind the panel.
+  new MutationObserver(() => { if (panel.open) releaseKeys(); }).observe(panel, { attributes: true, attributeFilter: ['open'] });
   $('switchDirection').onclick = () => session.connect(true);
   $('keepDirection').onclick = () => overlay.showConnection(t('conn.kept'), true);
   $('reconnect').onclick = () => load(true);
@@ -890,9 +901,36 @@ function startViewer() {
     zoom,
     getCurrent,
     getDisplay,
+    getHost,
     getHostName: () => host?.name || 'host',
     restoreStageFocus,
   });
+  const HOLD_MS = 450;
+  const fillButton = $('fillButton');
+  let fillHold = 0;
+  let fillHeld = false;
+  const resizeWindow = (action) => {
+    clickHaptic();
+    api('/api/window', 'POST', { action }).catch((error) => transfer.showToast(error.message, 3000));
+  };
+  fillButton.addEventListener('pointerdown', () => {
+    fillHeld = false;
+    fillHold = setTimeout(() => {
+      fillHeld = true;
+      resizeWindow('fullScreen');
+    }, HOLD_MS);
+  });
+  for (const type of ['pointerup', 'pointercancel', 'pointerleave']) fillButton.addEventListener(type, () => clearTimeout(fillHold));
+  fillButton.addEventListener('contextmenu', (event) => event.preventDefault());
+  fillButton.onclick = () => {
+    if (!fillHeld) resizeWindow('fill');
+    fillHeld = false;
+  };
+  $('attachButton').onclick = () => $('attachInput').click();
+  $('attachInput').onchange = () => {
+    void transfer.attachFiles($('attachInput').files);
+    $('attachInput').value = '';
+  };
   input = installInput({
     zoom,
     touchViewer,
@@ -907,6 +945,7 @@ function startViewer() {
     onBeforePaste: transfer.syncClipboardBeforePaste,
     onRemoteClipboardAction: transfer.noteRemoteClipboardAction,
     planEdgeCross,
+    canMoveRelative: () => supports(host, 'relativeMouse'),
   });
   panels = installPanels({
     panel,
@@ -981,6 +1020,7 @@ function startViewer() {
     setKeyboardInset: { value: (...args) => zoom.setKeyboardInset?.(...(fitsKeyboard() ? [0] : args)) },
   });
   const { refreshTouchMode, closeKeyboard, releaseKeys } = installMobileUI({
+    attach: () => $('attachInput').click(),
     touchViewer,
     zoom: keyboardZoom,
     input,

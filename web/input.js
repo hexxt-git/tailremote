@@ -1,6 +1,7 @@
 import { setReliableChannelCloseHandler } from './input-sender.js';
 import { canSwapCtrlCmd, createKeyCodeResolver, isAndroidTouchDevice, isClipboardShortcut, isMetaCode, isZenkakuHankaku, modifierBits, swapCodes, swapModBits } from './input-soft-keyboard.js';
 import { installTouchInput, scrollGain } from './input-touch.js';
+import { getSetting } from './settings.js';
 import { extractClipboardData } from './transfer-clipboard.js';
 
 export { inputSender } from './input-sender.js';
@@ -8,8 +9,9 @@ export { canSwapCtrlCmd };
 
 const buttonBits = [1, 4, 2, 8, 16];
 const clamp = (n) => Math.max(0, Math.min(1, n));
+const LOOK_GAIN = 1.6;
 
-export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboard, send, cancelPending, mode, getHost, getSwapCtrlCmd, onBeforePaste, onRemoteClipboardAction, planEdgeCross, pasteTimeoutMs = 10000 }) {
+export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboard, send, cancelPending, mode, getHost, getSwapCtrlCmd, onBeforePaste, onRemoteClipboardAction, planEdgeCross, canMoveRelative, pasteTimeoutMs = 10000 }) {
   const rawTransmit = send;
   let wireButtons = 0;
   let flushPendingTapRef = null;
@@ -684,6 +686,22 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     pendingPaste.resolve(extractClipboardData(event.clipboardData));
   });
 
+  let looking = false;
+  /**
+   * Turns a game's camera: movement without a position, so it never stops at a screen edge.
+   * Hosts that cannot do that get ordinary moves, which do stop there.
+   */
+  function look(dx, dy) {
+    const { frame } = zoom;
+    if (!frame || !(dx || dy)) return;
+    const gain = LOOK_GAIN * getSetting('lookSpeed');
+    const move = { dx: (dx * gain) / frame.width, dy: (dy * gain) / frame.height };
+    state.pos = { x: clamp(state.pos.x + move.dx), y: clamp(state.pos.y + move.dy) };
+    if (!canMoveRelative?.()) return pointer('move', 0, modifiers());
+    send({ type: 'look', ...move, modifiers: modifiers() });
+    renderCursor();
+  }
+
   const {
     renderCursor,
     updateHudAvoidance,
@@ -707,7 +725,9 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     touchViewer,
     touchCursor,
     softKeyboard,
-    mode,
+    mode: () => (looking ? 'mouse' : mode()),
+    isLooking: () => looking,
+    look,
     state,
     modifiers,
     pointAt,
@@ -859,7 +879,15 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     mouseButtonUp(button) {
       if (state.buttons & buttonBits[button]) pointer('up', button, modifiers());
     },
+    look,
+    /** While on, dragging on the picture turns the camera. */
+    setLook(on) {
+      if (on === looking) return;
+      looking = on;
+      cancelGesture();
+    },
     dragMouse(dx, dy) {
+      if (looking) return look(dx, dy);
       if (!zoom.frame) return;
       moveMouse(dx, dy);
       pointer('move', 0, modifiers());

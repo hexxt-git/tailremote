@@ -53,6 +53,21 @@ async fn probe(http: State<'_, Http>, origin: String) -> Result<Probe, &'static 
     })
 }
 
+/// Asks a saved computer which other computers on its tailnet run TailRemote.
+#[tauri::command]
+async fn peers(http: State<'_, Http>, origin: String) -> Result<Vec<Value>, &'static str> {
+    let response = http
+        .0
+        .get(format!("{origin}/api/peers"))
+        .send()
+        .await
+        .map_err(reason)?;
+    if !response.status().is_success() {
+        return Err("failed");
+    }
+    response.json().await.map_err(reason)
+}
+
 fn reason(error: reqwest::Error) -> &'static str {
     let mut detail = String::new();
     let mut source: Option<&dyn std::error::Error> = Some(&error);
@@ -107,10 +122,10 @@ fn magic_packet(mac: &str) -> Option<Vec<u8>> {
     Some(packet)
 }
 
-/// Forwards to `ShellPlugin.kt`: configure, network, openTailscale and takePending.
+/// Forwards to `ShellPlugin.kt`: configure, network, openTailscale, scan, openScannerSettings and takePending.
 #[tauri::command]
 async fn shell(shell: State<'_, Shell>, action: String, payload: Option<Value>) -> Result<Value, String> {
-    if !["configure", "network", "openTailscale", "takePending"].contains(&action.as_str()) {
+    if !["configure", "network", "openTailscale", "scan", "openScannerSettings", "takePending"].contains(&action.as_str()) {
         return Err("unknown action".into());
     }
     shell
@@ -138,7 +153,7 @@ pub fn run() {
                 })
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![probe, wake, shell])
+        .invoke_handler(tauri::generate_handler![probe, peers, wake, shell])
         .run(tauri::generate_context!())
         .expect("error while running TailRemote");
 }

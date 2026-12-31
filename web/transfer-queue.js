@@ -219,7 +219,7 @@ export function createTransferQueue(showTransferToast, commitDroppedFiles) {
     if (job.destination === 'desktop') return t('transfer.toastSavedDesktop', { summary });
     if (job.destination === 'clipboard') {
       if (job.autoPaste) {
-        if (job.pasted) return t('transfer.toastPastedInto', { name: job.autoPaste.appLabel, summary });
+        if (job.pasted && job.autoPaste.appLabel) return t('transfer.toastPastedInto', { name: job.autoPaste.appLabel, summary });
         return t('transfer.toastPasteManual', { shortcut: job.autoPaste.pasteShortcut || 'Ctrl+V' });
       }
       return t('transfer.toastCopiedClipboard', { summary });

@@ -1,4 +1,4 @@
-#toolbar #settingsButton {
+#toolbar :is(#settingsButton, #attachButton, #fillButton) {
   width: 30px;
   padding: 0;
   justify-content: center;
@@ -218,7 +218,7 @@
 }
 
 @media (any-pointer: coarse), (max-width: 720px) {
-  #toolbar #settingsButton {
+  #toolbar :is(#settingsButton, #attachButton, #fillButton) {
     width: 40px;
     min-width: 40px;
   }
@@ -255,6 +255,99 @@
   body.touch-mode #toolbar #pinBarButton {
     display: none;
   }
+}
+
+.setBody[hidden],
+#panel .setBack[hidden] {
+  display: none;
+}
+.setBack + h2 {
+  flex: 1;
+}
+.setHeader:has(.setBack:not([hidden])) {
+  padding-left: 8px;
+}
+.setThumb {
+  position: relative;
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #3b3b42;
+}
+.setThumb > * {
+  position: absolute;
+  inset: 0 auto auto 0;
+  transform: scale(var(--shrink, 0.25));
+  transform-origin: 0 0;
+  --safe-top: 0px;
+  --safe-right: 0px;
+  --safe-bottom: 0px;
+  --safe-left: 0px;
+}
+.setThumb:has(.kbPreview) {
+  border-radius: 6px;
+  background: transparent;
+}
+.setCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 10px;
+}
+#panel .setCardButton {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 8px 8px 10px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+  text-align: start;
+  opacity: 1;
+  box-shadow: inset 0 0 0 1px transparent;
+}
+#panel .setCardButton[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px #3b82f6;
+}
+.setCardText {
+  padding-inline: 4px;
+}
+.setCardText .setHint {
+  margin-top: 1px;
+  font-size: 12.500px;
+  line-height: 1.35;
+}
+#panel .setLooks {
+  padding-bottom: 12px;
+}
+.setLooks .setText {
+  flex-basis: 100%;
+}
+.setLooks .setCards {
+  flex: 1 0 100%;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+#panel .setLooks .setCardButton {
+  gap: 6px;
+  padding: 6px 6px 8px;
+  border-radius: 12px;
+  background: #09090b;
+  font-size: 13px;
+  text-align: center;
+}
+.setPicture {
+  flex: none;
+  width: 116px;
+}
+#panel .setLayout {
+  flex-wrap: nowrap;
 }
 
 .setRow > .glyph {

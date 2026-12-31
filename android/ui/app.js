@@ -1,4 +1,4 @@
-import { ago, hostOf, parseAddress } from './address.js';
+import { ago, hostOf, newPeers, parseAddress } from './address.js';
 
 const { invoke } = window.__TAURI__.core;
 const $ = (id) => document.getElementById(id);
@@ -284,13 +284,93 @@ let addAttempt = 0;
 function note(text, isError = false) {
   $('addNote').textContent = text;
   $('addNote').classList.toggle('error', isError);
+  $('foundError').textContent = isError && $('addForm').hidden ? text : '';
 }
 
 function showAdd(text = '') {
   $('address').value = text;
   resetAdd();
+  const typing = Boolean(text);
+  $('addForm').hidden = !typing;
+  $('typeAddress').hidden = $('scanCode').hidden = typing;
+  $('found').hidden = typing || !computers.length;
   if (!$('addSheet').open) $('addSheet').showModal();
+  if (typing) return $('address').focus();
+  $('addSheet').focus();
+  if (computers.length) findPeers();
+}
+
+function typeAddress() {
+  resetAdd();
+  $('typeAddress').hidden = true;
+  $('addForm').hidden = false;
   $('address').focus();
+}
+
+let scanning = false;
+let cameraRefused = false;
+async function scan() {
+  if (scanning) return;
+  const status = $('scanCode').querySelector('small');
+  if (cameraRefused) {
+    cameraRefused = false;
+    status.textContent = SCAN_HINT;
+    return shell('openScannerSettings');
+  }
+  scanning = true;
+  resetAdd();
+  const attempt = addAttempt;
+  let after = SCAN_HINT;
+  // Only the first scan on a phone takes long enough to show this.
+  const slow = setTimeout(() => { status.textContent = 'Getting the scanner ready…'; }, 700);
+  try {
+    const { text } = await shell('scan');
+    clearTimeout(slow);
+    if (!text || attempt !== addAttempt) return;
+    const origin = parseAddress(text);
+    if (!origin) return note("That isn't a TailRemote code", true);
+    status.textContent = 'Checking…';
+    await add(origin);
+  } catch (error) {
+    if (String(error).includes('[camera]')) {
+      cameraRefused = true;
+      after = 'Google Play services needs the camera. Tap here, then Permissions, Camera, Allow.';
+      return;
+    }
+    if (attempt !== addAttempt || !$('addSheet').open) return;
+    typeAddress();
+    note("The scanner isn't available. Type the address instead.", true);
+  } finally {
+    clearTimeout(slow);
+    status.textContent = after;
+    scanning = false;
+  }
+}
+
+const SCAN_HINT = $('scanCode').querySelector('small').textContent;
+let search = 0;
+async function findPeers() {
+  const current = ++search;
+  $('foundList').replaceChildren();
+  $('foundNote').textContent = 'Looking on your network…';
+  const lists = await Promise.all(computers.map(({ origin }) => invoke('peers', { origin }).catch(() => null)));
+  if (current !== search) return;
+  const answered = lists.filter(Array.isArray);
+  const peers = newPeers(answered, computers.map((c) => c.origin));
+  $('foundNote').textContent = peers.length ? 'On your network'
+    : answered.length ? 'No other computers found on your network'
+    : 'Turn on one of your computers to find others';
+  $('foundList').replaceChildren(...peers.map((peer) => {
+    const text = el('span', {}, peer.name, el('small', { textContent: hostOf(peer.origin) }));
+    const button = el('button', { type: 'button', className: 'row' }, icon(/mac/i.test(peer.os) ? 'apple' : 'laptop'), text);
+    button.onclick = async () => {
+      resetAdd();
+      text.lastChild.textContent = 'Checking…';
+      await add(peer.origin);
+      text.lastChild.textContent = hostOf(peer.origin);
+    };
+    return button;
+  }));
 }
 
 function resetAdd() {
@@ -336,6 +416,14 @@ $('addForm').onsubmit = (event) => {
   add($('address').value);
 };
 $('openAdd').onclick = () => showAdd();
+$('typeAddress').onclick = typeAddress;
+$('scanCode').onclick = scan;
+$('addSheet').addEventListener('close', () => {
+  // This event arrives late: shared text may already have opened the sheet again.
+  if ($('addSheet').open) return;
+  search += 1;
+  resetAdd();
+});
 $('openTailscale').onclick = () => shell('openTailscale');
 
 // ---- Settings ----

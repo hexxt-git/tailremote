@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ago, parseAddress } from '../android/ui/address.js';
+import { ago, newPeers, parseAddress } from '../android/ui/address.js';
 
 test('typed Tailscale names get https and the TailRemote port', () => {
   assert.equal(parseAddress(' my-mac.tail1234.ts.net '), 'https://my-mac.tail1234.ts.net:7443');
@@ -23,6 +23,16 @@ test('text without a usable address is rejected', () => {
   for (const text of ['', 'my mac', 'localhost', '192.168.1.4', 'https://192.168.1.4:9000', 'a..b', 'javascript:alert(1)']) {
     assert.equal(parseAddress(text), null, text);
   }
+});
+
+test('found computers skip saved, offline and repeated ones', () => {
+  const peer = (name, available = true) => ({ name, available, os: 'macOS', url: `https://${name}.tail1234.ts.net:7443` });
+  const found = newPeers(
+    [[peer('studio'), peer('mini'), peer('asleep', false)], [peer('studio'), peer('saved'), null, { available: true, url: '' }]],
+    ['https://saved.tail1234.ts.net:7443'],
+  );
+  assert.deepEqual(found.map((p) => p.name), ['mini', 'studio']);
+  assert.equal(found[0].origin, 'https://mini.tail1234.ts.net:7443');
 });
 
 test('ago reads naturally', () => {

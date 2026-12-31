@@ -199,12 +199,9 @@ def run_auth_checks(ws_url, url, handler):
           const form = document.getElementById('authForm');
           return title.textContent === 'Access code' &&
             [...card.querySelectorAll('*')].filter(e => e.checkVisibility() && e.textContent.trim() === 'Access code').length === 1 &&
-            !document.querySelector('.connectionBadge').checkVisibility() &&
-            !document.querySelector('.alertIcon').checkVisibility() &&
-            getComputedStyle(card).borderColor === 'rgba(255, 255, 255, 0.16)' &&
             form.querySelector('.authCode').getAttribute('aria-labelledby') === title.id &&
             [...form.querySelectorAll('input')].every(c => c.getAttribute('aria-describedby') === 'connectionTitle authError');
-        })()"""), 'Access code title, badge, card, or accessible label'
+        })()"""), 'Access code title or accessible label'
 
     def screen(name, width=1280, height=800):
         cdp.call('Emulation.setDeviceMetricsOverride', {

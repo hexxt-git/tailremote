@@ -592,7 +592,7 @@ export function installPanels({
     panel.focus({ preventScroll: true });
   };
 
-  return { closePanel, openDisplayPanel, refreshUpdate, setDataSaver, syncSettings: () => settingsView?.sync() };
+  return { closePanel, openDisplayPanel, refreshUpdate, setDataSaver, syncSettings: () => settingsView?.sync(), back: () => Boolean(settingsView?.back()) };
 }
 
 function viewerName() {

@@ -1,6 +1,7 @@
 import { clickHaptic } from './haptics.js';
 import { t } from './i18n.js';
-import { CONTROL_PRESETS, controlKey, getSetting, onSetting } from './settings.js';
+import { LAYOUTS, layoutOf, pushedKeys } from './layouts.js';
+import { getSetting, onSetting } from './settings.js';
 
 const FIRE_PX = 22;
 const REARM_PX = 10;
@@ -9,6 +10,7 @@ const REPEAT_EVERY_MS = 550;
 const TAP_MS = 220;
 const POINTER_SPEED = 780;
 const SCROLL_SPEED = 1100;
+const LOOK_SPEED = 900;
 
 const grab = (node, event) => {
   event.preventDefault();
@@ -96,42 +98,6 @@ export function bindSpaces(node, input) {
     if (moved && event.detail) return;
     spacesAction(input, 'tap');
   };
-}
-
-/** A four-way pad: press a side, slide to another, hold left or right to keep switching. */
-function bindPad(node, input) {
-  let id = null;
-  let direction = null;
-  let repeat = 0;
-  const point = (event) => {
-    const box = node.getBoundingClientRect();
-    const dx = event.clientX - box.x - box.width / 2;
-    const dy = event.clientY - box.y - box.height / 2;
-    const next = Math.hypot(dx, dy) < box.width * 0.14 ? null : pushDirection(dx, dy);
-    if (!next || next === direction) return;
-    direction = next;
-    node.dataset.push = next;
-    press(REPEAT_AFTER_MS);
-  };
-  const press = (wait) => {
-    spacesAction(input, direction);
-    clearTimeout(repeat);
-    if (direction === 'left' || direction === 'right') repeat = setTimeout(() => press(REPEAT_EVERY_MS), wait);
-  };
-  const release = (event) => {
-    if (event.pointerId !== id) return;
-    id = direction = null;
-    clearTimeout(repeat);
-    delete node.dataset.push;
-  };
-  node.addEventListener('pointerdown', (event) => {
-    if (id !== null) return event.preventDefault();
-    grab(node, event);
-    id = event.pointerId;
-    point(event);
-  });
-  node.addEventListener('pointermove', (event) => { if (event.pointerId === id) point(event); });
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) node.addEventListener(type, release);
 }
 
 /** An analog stick. `move(dx, dy)` gets pixels per frame while it is pushed, `tap` a quick press. */
@@ -287,143 +253,331 @@ export function bindWheel(node, input) {
 }
 
 const svg = (body, box = 24) => `<svg viewBox="0 0 ${box} ${box}" aria-hidden="true">${body}</svg>`;
+const KNOB = '<circle class="knob" cx="23" cy="23" r="11"/>';
 const ART = {
-  stick: svg('<path d="M5 21.5 3.5 23 5 24.5M41 21.5l1.5 1.5-1.5 1.5M21.5 5 23 3.5 24.5 5M21.5 41l1.5 1.5 1.5-1.5"/><circle class="knob" cx="23" cy="23" r="13"/>', 46),
-  analog: svg('<circle class="knob" cx="23" cy="23" r="11"/>', 46),
-  scroll: svg('<path d="M21 6.500 23 4.500l2 2M21 39.500l2 2 2-2"/><circle class="knob" cx="23" cy="23" r="10"/>', 46),
-  pad: svg('<path class="padShape" d="M17.500 4.500a3 3 0 0 1 3-3h5a3 3 0 0 1 3 3v13h13a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3h-13v13a3 3 0 0 1-3 3h-5a3 3 0 0 1-3-3v-13h-13a3 3 0 0 1-3-3v-5a3 3 0 0 1 3-3h13z"/><path data-side="left" d="m9.500 20.500-2.500 2.500 2.500 2.500"/><path data-side="right" d="m36.500 20.500 2.500 2.500-2.500 2.500"/><path data-side="up" d="m20.500 9.500 2.500-2.500 2.500 2.500"/><path data-side="down" d="m20.500 36.500 2.500 2.500 2.500-2.500"/>', 46),
-  left: svg('<rect x="5.500" y="3" width="13" height="18" rx="6.500"/><path d="M12 3v7M5.500 10h13"/><path class="fill" d="M12 3v7H5.500V9.500A6.500 6.500 0 0 1 12 3z"/>'),
-  right: svg('<rect x="5.500" y="3" width="13" height="18" rx="6.500"/><path d="M12 3v7M5.500 10h13"/><path class="fill" d="M12 3v7h6.500V9.500A6.500 6.500 0 0 0 12 3z"/>'),
+  spaces: svg('<path d="M5 21.5 3.5 23 5 24.5M41 21.5l1.5 1.5-1.5 1.5M21.5 5 23 3.5 24.5 5M21.5 41l1.5 1.5 1.5-1.5"/><circle class="knob" cx="23" cy="23" r="13"/>', 46),
+  pointerStick: svg(KNOB, 46),
+  lookStick: svg('<path d="M4 23q2.500-3 5 0-2.500 3-5 0M37 23q2.500-3 5 0-2.500 3-5 0"/>' + KNOB, 46),
+  keyStick: svg('<path d="M21 6.500 23 4.500l2 2M21 39.500l2 2 2-2M6.500 21l-2 2 2 2M39.500 21l2 2-2 2"/>' + KNOB, 46),
+  steer: svg('<path d="M6.500 21l-2 2 2 2M39.500 21l2 2-2 2"/>' + KNOB, 46),
+  scrollStick: svg('<path d="M21 6.500 23 4.500l2 2M21 39.500l2 2 2-2"/>' + KNOB, 46),
+  keyPad: svg('<path class="padShape" d="M15.500 4a3 3 0 0 1 3-3h9a3 3 0 0 1 3 3v11.500H42a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H30.500V42a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3V30.500H4a3 3 0 0 1-3-3v-9a3 3 0 0 1 3-3h11.500z"/><path data-side="1" d="m9 20.500-2.500 2.500L9 25.500"/><path data-side="3" d="m37 20.500 2.500 2.500-2.500 2.500"/><path data-side="0" d="m20.500 9 2.500-2.500L25.500 9"/><path data-side="2" d="m20.500 37 2.500 2.500 2.500-2.500"/>', 46),
+  click0: svg('<rect x="5.500" y="3" width="13" height="18" rx="6.500"/><path d="M12 3v7M5.500 10h13"/><path class="fill" d="M12 3v7H5.500V9.500A6.500 6.500 0 0 1 12 3z"/>'),
+  click2: svg('<rect x="5.500" y="3" width="13" height="18" rx="6.500"/><path d="M12 3v7M5.500 10h13"/><path class="fill" d="M12 3v7h6.500V9.500A6.500 6.500 0 0 0 12 3z"/>'),
   previous: svg('<path d="M14.500 6 8.500 12l6 6"/>'),
   next: svg('<path d="m9.500 6 6 6-6 6"/>'),
+  up: svg('<path d="m6 14.500 6-6 6 6"/>'),
+  down: svg('<path d="m6 9.500 6 6 6-6"/>'),
   overview: svg('<rect x="3" y="4.500" width="8" height="6" rx="1.500"/><rect x="13" y="4.500" width="8" height="6" rx="1.500"/><rect x="7" y="13.500" width="10" height="6" rx="1.500"/>'),
+  play: svg('<path class="fill solid" d="M4 6.500v11l8-5.500zM15 6.500h1.800v11H15zM18.700 6.500h1.800v11h-1.800z"/>'),
+  rewind: svg('<path d="M11.500 6.500 6 12l5.500 5.500M18 6.500 12.500 12l5.500 5.500"/>'),
+  skip: svg('<path d="M6 6.500 11.500 12 6 17.500M12.500 6.500 18 12l-5.500 5.500"/>'),
+  louder: svg('<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16.500 12h5M19 9.500v5"/>'),
+  quieter: svg('<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16.500 12h5"/>'),
+  full: svg('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'),
+  mouse: '<svg viewBox="0 0 180 92" aria-hidden="true"><path class="padShape" d="M1 92V76A75 75 0 0 1 76 1h28a75 75 0 0 1 75 75v16"/><path class="padShape" d="M76 13C38 14 13 40 11 74q0 8 8 8h49q8 0 8-8zM104 13c38 1 63 27 65 61q0 8-8 8h-49q-8 0-8-8z"/><rect x="82" y="16" width="16" height="58" rx="8"/><path d="M87 32h6M87 39h6M87 46h6M87 53h6"/></svg>',
+};
+const KEYBOARD_ART = svg('<path d="M11.500 23.300a6.500 6.500 0 0 0 6.500 6.500h10a6.500 6.500 0 0 0 6.500-6.500" stroke-width="1.250" opacity=".6"/><rect x="11.500" y="10.500" width="23" height="25" rx="6.500" fill="#fff" fill-opacity=".16"/><path d="m19.400 25 3.600-9 3.600 9M20.600 22h4.800"/>', 46);
+const CAPS = { Escape: 'esc', Tab: 'tab', Space: 'space', Enter: 'return', ShiftLeft: 'shift', ControlLeft: 'ctrl' };
+const capOf = (code) => CAPS[code] ?? code.replace(/^(Key|Digit)/, '');
+
+/** Stand-ins for the sets that are part of the page itself. */
+const PAGE_PREVIEWS = {
+  mouse: [['center', 0, -14, [180, 92], { type: 'mouse' }], ['center', 124, 0, 46, { type: 'keyboard' }]],
+  mouseSpaces: [
+    ['center', -124, 0, 46, { type: 'spaces' }],
+    ['center', 0, -14, [180, 92], { type: 'mouse' }],
+    ['center', 124, 0, 46, { type: 'keyboard' }],
+  ],
 };
 
-/** Builds the chosen set of on-screen controls. The mouse set is part of the page itself. */
-export function installControls({ root, input, keyboardButton, toggleKeyboard }) {
-  function control(kind, name, art, label) {
-    const node = document.createElement('button');
-    node.type = 'button';
-    node.className = `ctl ${kind}`;
-    node.dataset.toggle = name;
-    node.setAttribute('aria-label', label);
-    node.innerHTML = art;
-    return node;
+function describe(spec) {
+  const name = spec.name && t('controls.' + spec.name);
+  switch (spec.type) {
+    case 'key': return name ? `${name}, ${capOf(spec.code)}` : t('controls.key', { key: capOf(spec.code) });
+    case 'click': return name || t(spec.button ? 'mouse.right.aria' : 'mouse.left.aria');
+    case 'combo': return t(spec.label);
+    case 'space': return t({ left: 'controls.previousSpace', right: 'controls.nextSpace', up: 'controls.overview' }[spec.direction]);
+    case 'spaces': return t('mouse.spaces.aria');
+    case 'wheel': return t('mouse.mid.aria');
+    case 'keyboard': return t('toolbar.keys');
+    default: return t('controls.' + spec.type);
   }
-  const group = (side, ...nodes) => {
-    const node = document.createElement('div');
-    node.className = 'ctlGroup ' + side;
-    node.append(...nodes);
-    return node;
+}
+
+function drawControl(spec, tag) {
+  const node = document.createElement(tag);
+  if (tag === 'button') node.type = 'button';
+  node.className = `ctl ctl-${spec.type}`;
+  if (spec.shape) node.classList.add('shape-' + spec.shape);
+  if (['click', 'pointerStick'].includes(spec.type)) node.classList.add('needsPointer');
+  if (/Stick$/.test(spec.type)) node.classList.add('ctlStick');
+  let art = ART[spec.art] ?? ART[spec.type] ?? '';
+  if (spec.type === 'keyboard') art = KEYBOARD_ART;
+  if (spec.type === 'click') art = ART['click' + spec.button];
+  if (spec.type === 'space') art = { left: ART.previous, right: ART.next, up: ART.overview }[spec.direction];
+  if (spec.type === 'keyStick' && !spec.keys[0]) art = ART.steer;
+  if (spec.type === 'wheel') art = '<span class="ctlRidges"></span>';
+  node.innerHTML = art;
+  if (spec.type === 'key' && !art) {
+    const cap = Object.assign(document.createElement('span'), { className: 'ctlCap', textContent: capOf(spec.code) });
+    if (cap.textContent.length > 1) cap.classList.add('word');
+    node.append(cap);
+  }
+  if (spec.name) node.append(Object.assign(document.createElement('small'), { textContent: t('controls.' + spec.name) }));
+  return node;
+}
+
+/** Fills `layer` with a layout's controls. `bind` gets every node with its description. */
+function drawLayout(layer, controls, tag, bind) {
+  const corners = {};
+  for (const [anchor, x, y, size, spec] of controls) {
+    if (!corners[anchor]) {
+      corners[anchor] = Object.assign(document.createElement('div'), { className: 'ctlCorner ' + anchor });
+      layer.append(corners[anchor]);
+    }
+    const [w, h] = Array.isArray(size) ? size : [size, size];
+    const node = drawControl(spec, tag);
+    node.classList.toggle('tiny', Math.min(w, h) < 48);
+    node.style.setProperty('--x', (anchor === 'center' ? x - w / 2 : x) + 'px');
+    node.style.setProperty('--y', y + 'px');
+    node.style.width = w + 'px';
+    node.style.height = h + 'px';
+    node.style.setProperty('--knob-scale', (46 / w).toFixed(3));
+    corners[anchor].append(node);
+    bind?.(node, spec);
+  }
+}
+
+/** A still picture of a layout for a box of 440 by 248, drawn from the same parts as the real one. */
+export function previewLayout(id) {
+  const layer = Object.assign(document.createElement('div'), { className: 'ctlLayer ctlPreview' });
+  layer.setAttribute('aria-hidden', 'true');
+  const layout = layoutOf(id);
+  drawLayout(layer, layout.controls ?? PAGE_PREVIEWS[id.split('.')[1]], 'span');
+  return layer;
+}
+
+/** Runs the chosen layout. The mouse sets are part of the page itself, so they draw nothing here. */
+export function installControls({ root, input, toggleKeyboard }) {
+  const held = new Map();
+  let hidden = false;
+  const press = (code) => {
+    const count = held.get(code) ?? 0;
+    held.set(code, count + 1);
+    if (!count) input.screenKey('down', code);
+  };
+  const release = (code) => {
+    const count = held.get(code) ?? 0;
+    if (count > 1) held.set(code, count - 1);
+    else if (held.delete(code)) input.screenKey('up', code);
+  };
+  const releaseAll = () => {
+    for (const code of held.keys()) input.screenKey('up', code);
+    held.clear();
   };
 
-  const spaces = (kind = '') => {
-    const node = control('ctlSpaces ' + kind, 'spaces', ART.stick, t('mouse.spaces.aria'));
-    bindSpaces(node, input);
-    return node;
-  };
-  const click = (button, kind = 'ctlRound') => {
-    const node = control(`${kind} needsPointer`, 'clicks', button ? ART.right : ART.left, t(button ? 'mouse.right.aria' : 'mouse.left.aria'));
-    bindClick(node, input, button);
-    return node;
-  };
-  const wheel = (kind = '') => {
-    const node = control('ctlWheel ' + kind, 'scroll', '<span class="ctlRidges"></span>', t('mouse.mid.aria'));
-    bindWheel(node, input);
-    return node;
-  };
-  const keyboard = () => {
-    const node = control('ctlRound ctlKeyboard', 'keyboard', keyboardButton.innerHTML, t('toolbar.keys'));
-    node.onclick = (event) => {
-      event.stopPropagation();
-      clickHaptic();
-      toggleKeyboard();
+  /** Swaps the keys one control holds, letting go only of those it no longer wants. */
+  function holder() {
+    let mine = [];
+    return (next) => {
+      const added = next.filter((code) => !mine.includes(code));
+      const dropped = mine.filter((code) => !next.includes(code));
+      mine = next;
+      added.forEach(press);
+      dropped.forEach(release);
+      return added.length > 0;
     };
-    return node;
-  };
-  const step = (direction, art, label) => {
-    const node = control('ctlStep', direction === 'up' ? 'overview' : 'spaces', art, label);
+  }
+
+  function track(node, { start, move, end }) {
+    let id = null;
+    node.addEventListener('pointerdown', (event) => {
+      if (id !== null) return event.preventDefault();
+      grab(node, event);
+      id = event.pointerId;
+      node.classList.add('held');
+      start(event);
+    });
+    node.addEventListener('pointermove', (event) => { if (event.pointerId === id) move?.(event); });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      node.addEventListener(type, (event) => {
+        if (event.pointerId !== id) return;
+        id = null;
+        node.classList.remove('held');
+        end(event);
+      });
+    }
+  }
+
+  function bindKey(node, { code }) {
+    const hold = holder();
+    let from = null;
+    track(node, {
+      start(event) {
+        from = event;
+        clickHaptic();
+        hold([code]);
+      },
+      // With the camera on, a thumb can turn while it keeps an action pressed.
+      move(event) {
+        if (!layoutOf(getSetting('controls')).look) return;
+        input.look(event.clientX - from.clientX, event.clientY - from.clientY);
+        from = event;
+      },
+      end: () => hold([]),
+    });
+    node.addEventListener('click', (event) => { if (!event.detail) input.keyTap(code); });
+  }
+
+  function bindKeyStick(node, { keys, edge }) {
+    const hold = holder();
+    let from = null;
+    const setKnob = (x, y) => {
+      node.style.setProperty('--knob-x', x.toFixed(1) + 'px');
+      node.style.setProperty('--knob-y', y.toFixed(1) + 'px');
+    };
+    const steer = (event) => {
+      const dx = event.clientX - from.x;
+      const dy = event.clientY - from.y;
+      const radius = node.getBoundingClientRect().width * 0.42;
+      const distance = Math.hypot(dx, dy);
+      const pull = distance > radius ? radius / distance : 1;
+      setKnob(dx * pull * 0.7, dy * pull * 0.7);
+      const next = pushedKeys(keys, dx, dy, radius * 0.24);
+      const running = Boolean(edge && next.length && distance > radius * 1.15);
+      node.classList.toggle('edge', running);
+      if (hold(running ? [...next, edge] : next)) clickHaptic();
+    };
+    track(node, {
+      start(event) {
+        const box = node.getBoundingClientRect();
+        // The thumb rarely lands dead centre, so a touch near it counts as the centre.
+        const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+        const off = Math.hypot(event.clientX - middle.x, event.clientY - middle.y);
+        from = off < box.width * 0.22 ? { x: event.clientX, y: event.clientY } : middle;
+        steer(event);
+      },
+      move: steer,
+      end() {
+        hold([]);
+        node.classList.remove('edge');
+        setKnob(0, 0);
+      },
+    });
+  }
+
+  function bindKeyPad(node, { keys }) {
+    const hold = holder();
+    const point = (event) => {
+      const box = node.getBoundingClientRect();
+      const next = pushedKeys(keys, event.clientX - box.x - box.width / 2, event.clientY - box.y - box.height / 2, box.width * 0.1);
+      node.dataset.push = next.map((code) => keys.indexOf(code)).join('');
+      if (hold(next)) clickHaptic();
+    };
+    track(node, {
+      start: point,
+      move: point,
+      end() {
+        hold([]);
+        delete node.dataset.push;
+      },
+    });
+  }
+
+  const onTap = (node, run) => {
     node.addEventListener('pointerdown', (event) => event.preventDefault());
     node.onclick = (event) => {
       event.stopPropagation();
-      spacesAction(input, direction);
+      run();
     };
-    return node;
   };
 
-  const BUILD = {
-    controller() {
-      const pointer = control('ctlStick needsPointer', 'pointer', ART.analog, t('controls.pointerStick'));
-      bindStick(pointer, {
-        speed: POINTER_SPEED,
-        move: (dx, dy) => input.dragMouse(dx, dy),
-        tap: () => {
-          clickHaptic();
-          input.mouseButtonDown(0);
-          input.mouseButtonUp(0);
-        },
-      });
-      const scroll = control('ctlStick small', 'scroll', ART.scroll, t('controls.scrollStick'));
-      bindStick(scroll, {
-        speed: SCROLL_SPEED,
-        // Pushing down always goes down the page, whichever way dragging scrolls.
-        move: (dx, dy) => {
-          const sign = getSetting('naturalScroll') === 'on' ? 1 : -1;
-          input.scroll(dx * sign, dy * sign);
-        },
-      });
-      const pad = control('ctlPad', 'spaces', ART.pad, t('mouse.spaces.aria'));
-      bindPad(pad, input);
-      return [group('left', pad, pointer), group('right', scroll, group('ctlFace', keyboard(), click(2), click(0)))];
-    },
-    thumbs() {
-      return [group('left', spaces('large')), group('right', keyboard(), group('ctlBlock', click(0, 'ctlHalf'), wheel(), click(2, 'ctlHalf')))];
-    },
-    edge() {
-      return [
-        group('left', spaces()),
-        group('middle', click(0, 'ctlWide'), click(2, 'ctlWide')),
-        group('right', keyboard()),
-        group('side', wheel('tall')),
-      ];
-    },
-    spaces() {
-      return [
-        group('middle', step('left', ART.previous, t('controls.previousSpace')), step('up', ART.overview, t('controls.overview')), step('right', ART.next, t('controls.nextSpace')), keyboard()),
-      ];
-    },
-    minimal() {
-      return [group('right', spaces(), keyboard())];
-    },
+  const BIND = {
+    key: bindKey,
+    keyStick: bindKeyStick,
+    keyPad: bindKeyPad,
+    click: (node, { button }) => bindClick(node, input, button),
+    wheel: (node) => bindWheel(node, input),
+    space: (node, { direction }) => onTap(node, () => spacesAction(input, direction)),
+    combo: (node, { code }) => onTap(node, () => {
+      clickHaptic();
+      input.keyCombo('MetaLeft', code);
+    }),
+    keyboard: (node) => onTap(node, () => {
+      clickHaptic();
+      toggleKeyboard();
+    }),
+    pointerStick: (node) => bindStick(node, {
+      speed: POINTER_SPEED,
+      move: (dx, dy) => input.dragMouse(dx, dy),
+      tap() {
+        clickHaptic();
+        input.mouseButtonDown(0);
+        input.mouseButtonUp(0);
+      },
+    }),
+    lookStick: (node) => bindStick(node, { speed: LOOK_SPEED, move: (dx, dy) => input.look(dx, dy) }),
+    scrollStick: (node) => bindStick(node, {
+      speed: SCROLL_SPEED,
+      // Pushing down always goes down the page, whichever way dragging scrolls.
+      move(dx, dy) {
+        const sign = getSetting('naturalScroll') === 'on' ? 1 : -1;
+        input.scroll(dx * sign, dy * sign);
+      },
+    }),
   };
 
   function render() {
-    const preset = getSetting('controls');
-    root.replaceChildren(...(BUILD[preset]?.() ?? []));
-    root.dataset.preset = preset;
-    root.classList.toggle('mirror', CONTROL_PRESETS[preset].includes('mirror') && getSetting(controlKey(preset, 'mirror')) === 'on');
-    for (const node of root.querySelectorAll('[data-toggle]')) {
-      const { toggle } = node.dataset;
-      node.hidden = CONTROL_PRESETS[preset].includes(toggle) && getSetting(controlKey(preset, toggle)) === 'off';
-    }
-    for (const node of root.querySelectorAll('.ctlBlock')) node.hidden = !node.querySelector('.ctl:not([hidden])');
+    releaseAll();
+    const id = getSetting('controls');
+    const { controls = [], look } = layoutOf(id);
+    root.replaceChildren();
+    root.dataset.layout = id;
+    root.classList.toggle('mirror', getSetting('controlsSide') === 'swapped');
+    drawLayout(root, controls, 'button', (node, spec) => {
+      node.setAttribute('aria-label', describe(spec));
+      BIND[spec.type](node, spec);
+    });
+    input.setLook(Boolean(look) && !hidden);
+  }
+
+  // Every layout fits 360 by 320, so a smaller picture or larger buttons scale from there.
+  function fit() {
+    if (!root.clientWidth) return;
+    const wanted = { small: 0.85, normal: 1, large: 1.18 }[getSetting('dockSize')];
+    root.style.setProperty('--ctl-zoom', Math.min(wanted, root.clientWidth / 360, root.clientHeight / 320).toFixed(3));
   }
 
   onSetting('controls', render);
-  for (const [preset, toggles] of Object.entries(CONTROL_PRESETS)) {
-    if (preset !== 'mouse') for (const toggle of toggles) onSetting(controlKey(preset, toggle), render);
-  }
+  onSetting('controlsSide', render);
+  onSetting('dockSize', fit);
+  new ResizeObserver(fit).observe(root);
+  window.addEventListener('blur', releaseAll);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
   render();
 
   return {
+    releaseAll,
     /** `direct`: taps already hit their target, so nothing that moves or clicks a pointer is needed. */
-    update({ hidden, direct, keyboardOpen, mac }) {
-      root.hidden = getSetting('controls') === 'mouse';
-      root.classList.toggle('ctlOff', hidden);
-      root.inert = hidden;
-      root.classList.toggle('direct', direct);
+    update({ hidden: hide, direct, keyboardOpen, mac }) {
+      const { page, game, look } = layoutOf(getSetting('controls'));
+      if (hide && !hidden) releaseAll();
+      hidden = hide;
+      root.hidden = Boolean(page);
+      root.classList.toggle('ctlOff', hide);
+      root.inert = hide;
+      root.classList.toggle('direct', direct && !game);
       root.classList.toggle('typing', keyboardOpen);
       root.classList.toggle('notMac', !mac);
+      input.setLook(Boolean(look) && !hide);
+      fit();
     },
   };
 }
+
+/** Workflows with the variants a host can use. */
+export const layoutChoices = (mac) => Object.entries(LAYOUTS).map(([group, variants]) => [
+  group,
+  Object.entries(variants).filter(([, layout]) => mac || !layout.mac).map(([name]) => `${group}.${name}`),
+]);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createKeyEngine, layoutKeys, nearestKey, portraitHeight } from '../web/keyboard-core.js';
+import { FN_KEYS, createKeyEngine, layoutKeys, nearestKey, portraitHeight, readTap } from '../web/keyboard-core.js';
 
 const SIZES = [
   { name: '915x412 split', width: 440, height: 400 },
@@ -9,52 +9,79 @@ const SIZES = [
   { name: '360x640 docked', width: 348, height: 308, portrait: true },
   { name: 'tablet docked', width: 780, height: 420, portrait: true },
 ];
-const MUST_SHOW = [
+const PAGES = ['letters', 'symbols', 'more'];
+const shiftOf = (code) => (code.startsWith('^') ? code.slice(1) + ' shifted' : code);
+const MUST_REACH = [
   ...[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((c) => 'Key' + c),
-  ...[...'0123456789'].map((c) => 'Digit' + c),
-  'Minus', 'Equal', 'BracketLeft', 'BracketRight', 'Backslash', 'Semicolon', 'Quote', 'Comma', 'Period', 'Slash', 'Backquote',
-  'Escape', 'Tab', 'Enter', 'Backspace', 'Space', 'ShiftLeft', 'ControlLeft', 'AltLeft', 'MetaLeft', 'Fn', 'Globe',
-  'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'System', 'Hide',
+  ...[...'0123456789'].flatMap((c) => ['Digit' + c, '^Digit' + c]),
+  ...['Minus', 'Equal', 'BracketLeft', 'BracketRight', 'Backslash', 'Semicolon', 'Quote', 'Backquote', 'Slash'].flatMap((c) => [c, '^' + c]),
+  'Comma', 'Period', '^Comma', '^Period',
+  'Escape', 'Tab', 'Enter', 'Backspace', 'Space', 'ShiftLeft', 'ControlLeft', 'AltLeft', 'MetaLeft', 'Fn', 'Globe', 'CapsLock',
+  'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown', 'Delete', 'F1', 'F10', 'F11', 'F12', 'System', 'Hide',
 ];
 
-for (const { name, ...size } of SIZES) {
-  test(`${name}: every key is there once, inside, and does not overlap`, () => {
-    const { keys, fn } = layoutKeys(size);
-    const codes = keys.map((key) => key.code);
-    assert.equal(new Set(codes).size, codes.length);
-    for (const code of MUST_SHOW) assert.ok(codes.includes(code), code);
-    for (const code of ['Home', 'End', 'PageUp', 'PageDown', 'Delete', 'F1', 'F10', 'F11', 'F12']) {
-      assert.ok(Object.values(fn).includes(code), code);
-    }
-    assert.ok(codes.includes('CapsLock') || Object.values(fn).includes('CapsLock'));
-    for (const [i, a] of keys.entries()) {
-      assert.ok(a.x >= 0 && a.y >= 0 && a.x + a.w <= size.width + 0.01 && a.y + a.h <= size.height + 0.01, a.code);
-      for (const b of keys.slice(i + 1)) {
-        assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, a.code + ' ' + b.code);
+for (const { name, ...size } of SIZES) for (const numberRow of [true, false]) for (const functionRow of [true, false]) {
+  test(`${name}, digits ${numberRow}, function keys ${functionRow}: every character can be typed and no keys overlap`, () => {
+    const reachable = new Set();
+    for (const page of PAGES) {
+      const keys = layoutKeys({ ...size, page, numberRow, functionRow });
+      const codes = keys.map((key) => key.code);
+      assert.equal(new Set(codes).size, codes.length, page);
+      for (const code of codes) reachable.add(shiftOf(code));
+      for (const [i, a] of keys.entries()) {
+        assert.ok(a.x >= 0 && a.y >= 0 && a.x + a.w <= size.width + 0.01 && a.y + a.h <= size.height + 0.01, a.code);
+        for (const b of keys.slice(i + 1)) {
+          assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, a.code + ' ' + b.code);
+        }
       }
     }
+    for (const code of [...reachable]) if (FN_KEYS[code]) reachable.add(FN_KEYS[code]);
+    for (const code of MUST_REACH) assert.ok(reachable.has(shiftOf(code)), code);
   });
 }
 
-test('letters stay ten across in portrait and on a small split', () => {
-  for (const size of [SIZES[1], SIZES[2], SIZES[3]]) {
-    const q = layoutKeys(size).keys.find((key) => key.code === 'KeyQ');
-    assert.ok(Math.abs(q.w + 5 - size.width / 10) < 1.1);
+test('letters sit where Gboard has them', () => {
+  for (const size of SIZES) {
+    const keys = layoutKeys(size);
+    const at = (code) => keys.find((key) => key.code === code);
+    assert.ok(Math.abs(at('KeyQ').w + 5 - size.width / 10) < 1.1);
+    assert.ok(Math.abs(at('KeyA').x - at('KeyQ').x - size.width / 20) < 0.01);
+    assert.ok(Math.abs(at('KeyZ').x - at('KeyQ').x - size.width * 0.15) < 0.01);
+    const bottom = keys.filter((key) => key.y === at('Space').y).map((key) => key.code);
+    assert.deepEqual(bottom, ['Symbols', 'Comma', 'Globe', 'Space', 'Period', 'Enter']);
   }
 });
 
-test('the function row can be turned off', () => {
-  const codes = layoutKeys({ width: 440, height: 400, functionRow: false }).keys.map((key) => key.code);
-  assert.ok(!codes.includes('F1'));
+const keys = layoutKeys({ width: 404, height: 291 });
+const aim = (char, dx = 0, dy = 0, previous = '') => {
+  const { x, y, w, h } = keys.find((key) => key.code === 'Key' + char.toUpperCase());
+  return readTap(keys, x + w * (0.5 + dx), y + h * (0.5 + dy), previous).code;
+};
+
+test('the middle of a key always means that key', () => {
+  for (const char of 'abcdefghijklmnopqrstuvwxyz') {
+    for (const previous of ['', 'q', 'e', 't']) assert.equal(aim(char, 0.2, 0.2, previous), 'Key' + char.toUpperCase());
+  }
+});
+
+test('a tap between two letters goes to the one that usually follows', () => {
+  assert.equal(aim('y', 0.52, 0, 'q'), 'KeyU');
+  assert.equal(aim('g', 0.52, 0, 't'), 'KeyH');
+});
+
+test('a tap just above a letter is still that letter inside a word', () => {
+  assert.equal(aim('t', 0, -0.62, 's'), 'KeyT');
+  assert.equal(aim('t', 0, -0.95, 's'), 'Digit5');
+  assert.equal(aim('t', 0, -0.8), 'Digit5');
 });
 
 test('the docked keyboard takes at most half the screen', () => {
-  assert.equal(portraitHeight({ width: 348, available: 640, functionRow: true }), 320);
-  assert.ok(portraitHeight({ width: 400, available: 915, functionRow: true }) < 458);
+  assert.equal(portraitHeight({ available: 640, functionRow: true }), 320);
+  assert.ok(portraitHeight({ available: 915, functionRow: true }) < 458);
 });
 
 test('a tap between keys goes to the closest one', () => {
-  const { keys } = layoutKeys(SIZES[0]);
+  const keys = layoutKeys(SIZES[0]);
   const by = (code) => keys.find((key) => key.code === code);
   const q = by('KeyQ');
   const w = by('KeyW');
@@ -62,7 +89,7 @@ test('a tap between keys goes to the closest one', () => {
   assert.equal(nearestKey(keys, w.x - 1, w.y + 10).code, 'KeyW');
   const a = by('KeyA');
   assert.equal(nearestKey(keys, a.x - 14, a.y + a.h / 2).code, 'KeyA');
-  const tall = layoutKeys({ width: 440, height: 900 }).keys;
+  const tall = layoutKeys({ width: 440, height: 900 });
   assert.equal(nearestKey(tall, 100, 20), null);
   for (let x = 0; x <= 440; x += 3) for (let y = 0; y <= 400; y += 3) assert.ok(nearestKey(keys, x, y));
 });
@@ -80,7 +107,6 @@ function rig({ mode = 'sticky', repeat = false } = {}) {
     setTimer: (run, delay) => { timers.set(nextTimer, { run, at: time + delay }); return nextTimer++; },
     clearTimer: (id) => timers.delete(id),
   });
-  const { fn } = layoutKeys(SIZES[2]);
   const wait = (ms) => {
     const end = time + ms;
     for (;;) {
@@ -96,7 +122,7 @@ function rig({ mode = 'sticky', repeat = false } = {}) {
   return {
     engine,
     wait,
-    down: (key) => { engine.press(++finger, key, fn); return finger; },
+    down: (key) => { engine.press(++finger, key, FN_KEYS); return finger; },
     up: (id) => engine.release(id),
     tap(key) { const id = this.down(key); wait(40); this.up(id); wait(40); },
     sent: () => sent.splice(0).join(' '),
@@ -133,6 +159,29 @@ test('a tapped shift applies to one key only, even with overlap', () => {
   r.up(a);
   r.up(b);
   assert.equal(r.sent(), '+ShiftLeft +KeyA -ShiftLeft +KeyB -KeyA -KeyB');
+});
+
+test('a tapped shift is for letters, not for the digit after it', () => {
+  const r = rig();
+  r.tap('ShiftLeft');
+  r.engine.tap('Digit4');
+  assert.equal(r.sent(), '+ShiftLeft -ShiftLeft +Digit4 -Digit4');
+  r.tap('ShiftLeft');
+  r.tap('ShiftLeft');
+  r.sent();
+  r.engine.tap('Digit4');
+  r.engine.tap('KeyA');
+  assert.equal(r.sent(), '-ShiftLeft +Digit4 -Digit4 +ShiftLeft +KeyA -KeyA');
+});
+
+test('symbols bring their own shift, once', () => {
+  const r = rig();
+  r.engine.tap('Digit2', true);
+  assert.equal(r.sent(), '+ShiftLeft +Digit2 -Digit2 -ShiftLeft');
+  const shift = r.down('ShiftLeft');
+  r.engine.tap('Digit2', true);
+  r.up(shift);
+  assert.equal(r.sent(), '+ShiftLeft +Digit2 -Digit2 -ShiftLeft');
 });
 
 test('several armed modifiers make one shortcut', () => {
@@ -210,8 +259,7 @@ test('caps lock marks keys instead of being sent', () => {
   const r = rig();
   r.tap('CapsLock');
   r.tap('KeyA');
-  r.tap('Fn');
-  r.tap('Tab');
+  r.tap('CapsLock');
   r.tap('KeyA');
   assert.equal(r.sent(), '+KeyA^ -KeyA^ +KeyA -KeyA');
 });

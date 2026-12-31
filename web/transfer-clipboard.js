@@ -1,6 +1,7 @@
 import { api } from './api.js';
 import { copyTextViaExecCommand, extractClipboardData, readClipboardPayload } from './clipboard-data.js';
 import { t } from './i18n.js';
+import { nativeClipboard } from './native-clipboard.js';
 import { formatBytes, uploadPastedFiles } from './transfer-queue.js';
 
 export { extractClipboardData };
@@ -8,6 +9,7 @@ export { extractClipboardData };
 const CLIPBOARD_POST_TIMEOUT_MS = 5000;
 const CLIPBOARD_GET_TIMEOUT_MS = 10000;
 const PASTE_UPLOAD_STALL_TIMEOUT_MS = 10000;
+const AUTO_COPY_IMAGE_BYTES = 10 * 1024 * 1024;
 
 function linkAbort(parentSignal, timeoutMs = 0) {
   const controller = new AbortController();
@@ -225,7 +227,32 @@ export function installClipboard({
     return `image:${type}:${blob.size}:${hex}`;
   }
 
-  async function readLocalClipboard() {
+  const clipId = (stamp) => (stamp ? 'clip:' + stamp : null);
+
+  /**
+   * Android shows a notice whenever an app reads the clipboard, so its contents are only read
+   * for a paste, and only when the clip is not the one both sides already have.
+   */
+  async function readPhoneClipboard(native, contents) {
+    try {
+      const { focused, empty, stamp } = await native.info();
+      if (!focused) return { kind: 'failed' };
+      if (empty) return { kind: 'empty', sig: '' };
+      const id = clipId(stamp);
+      if (!contents || (id && id === lastLocalSig)) return { kind: 'seen', id };
+      const payload = await native.read();
+      const text = payload.text || '';
+      const sig = payload.kind === 'html' ? htmlSig(payload.html, text)
+        : payload.kind === 'files' ? filesSig(payload.files) : textSig(text);
+      return { ...payload, text, sig, id: id ?? sig };
+    } catch {
+      return { kind: 'failed' };
+    }
+  }
+
+  async function readLocalClipboard({ contents = true } = {}) {
+    const native = nativeClipboard();
+    if (native) return readPhoneClipboard(native, contents);
     const payload = await readClipboardPayload(navigator.clipboard);
     if (!payload) return null;
     if (payload.kind === 'files') {
@@ -271,6 +298,7 @@ export function installClipboard({
 
   async function commitDroppedFiles(files, autoPaste, stageInteractionSeq) {
     const payload = { files };
+    if (autoPaste?.focusPid) payload.focusPid = autoPaste.focusPid;
     const commitSess = activeSessionKey();
     const sameSession = Boolean(
       commitSess && autoPaste?.sessionKey && commitSess === autoPaste.sessionKey,
@@ -383,9 +411,15 @@ export function installClipboard({
       }
       return true;
     }
-    if (local.kind === 'empty') return true;
+    // Pasting now would insert whatever was on the computer's clipboard before.
+    if (local.kind === 'failed' || local.kind === 'tooBig') {
+      showTransferToast(t(local.kind === 'tooBig' ? 'transfer.tooBig' : 'transfer.clipboardFailed'), { autoHideMs: 4000 });
+      return false;
+    }
+    if (local.kind === 'empty' || local.kind === 'seen') return true;
+    const localId = local.id ?? local.sig;
     if (!force && remoteOwnsClipboard && !leftSinceRemoteOwnership) return true;
-    if (!force && lastLocalSig !== null && local.sig === lastLocalSig) return true;
+    if (!force && lastLocalSig !== null && localId === lastLocalSig) return true;
 
     const runPost = async () => {
       if (signal?.aborted || activeSessionKey() !== sessKey) return false;
@@ -395,7 +429,7 @@ export function installClipboard({
       }
       if (signal?.aborted || activeSessionKey() !== sessKey) return false;
       if (!force && remoteOwnsClipboard && !leftSinceRemoteOwnership) return true;
-      if (!force && lastLocalSig !== null && local.sig === lastLocalSig) return true;
+      if (!force && lastLocalSig !== null && localId === lastLocalSig) return true;
 
       const postVersion = ++remoteClipboardVersion;
       cancelPendingClipboardWrite();
@@ -421,7 +455,7 @@ export function installClipboard({
         if (postVersion === remoteClipboardVersion) {
           remoteOwnsClipboard = false;
           leftSinceRemoteOwnership = false;
-          lastLocalSig = local.sig;
+          lastLocalSig = localId;
           if (!inFlightPostEchoConsumed) expectPostEcho(local.sig);
         }
         return true;
@@ -463,9 +497,9 @@ export function installClipboard({
     remoteOwnsClipboard = true;
     leftSinceRemoteOwnership = Boolean(document.hidden || (typeof document.hasFocus === 'function' && !document.hasFocus()));
     localSnapshot = (async () => {
-      const local = await readLocalClipboard();
-      if (version === remoteClipboardVersion && local && local.kind !== 'empty') {
-        lastLocalSig = local.sig;
+      const local = await readLocalClipboard({ contents: false });
+      if (version === remoteClipboardVersion && local && !['empty', 'failed'].includes(local.kind)) {
+        lastLocalSig = local.id ?? local.sig ?? null;
       }
     })();
   }
@@ -503,6 +537,17 @@ export function installClipboard({
     if (version !== remoteClipboardVersion || typeof text !== 'string') return;
     if (isPostInFlightFor(cur)) return;
     const sig = textSig(text);
+    const native = nativeClipboard();
+    if (native && text && !document.hidden) {
+      const { stamp } = await native.writeText(text).catch(() => ({}));
+      if (activeSessionKey() !== cur || version !== remoteClipboardVersion) return;
+      if (stamp) {
+        remoteOwnsClipboard = false;
+        leftSinceRemoteOwnership = false;
+        lastLocalSig = clipId(stamp);
+        return;
+      }
+    }
     const label = t('transfer.copiedOn', { name: getHostName() });
     const markCopied = () => {
       remoteOwnsClipboard = false;
@@ -667,6 +712,16 @@ export function installClipboard({
         .filter((f) => f && typeof f.token === 'string' && f.token && typeof f.name === 'string' && f.name)
         .slice(0, 32);
       if (!files.length) return;
+      const native = nativeClipboard();
+      if (native && files.length === 1 && /\.(png|jpe?g|gif|webp|heic)$/i.test(files[0].name) &&
+          Number(files[0].size) <= AUTO_COPY_IMAGE_BYTES && !document.hidden) {
+        const version = remoteClipboardVersion;
+        native.writeImage(files[0]).then(({ stamp }) => {
+          if (activeSessionKey() !== sessKey || version !== remoteClipboardVersion) return;
+          localSnapshot = Promise.resolve();
+          lastLocalSig = clipId(stamp);
+        }, () => {});
+      }
       const totalSize = files.reduce((sum, f) => sum + (Number(f.size) || 0), 0);
       const label = files.length === 1
         ? t('transfer.downloadLabel', { name: files[0].name, size: formatBytes(files[0].size) })

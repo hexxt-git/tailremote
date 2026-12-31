@@ -6,6 +6,8 @@ const BIN_KEY_DOWN = 0x05;
 const BIN_KEY_UP = 0x06;
 const BIN_TEXT = 0x07;
 const BIN_MAGNIFY = 0x08;
+/** Only for hosts with the `relativeMouse` feature. Our own messages start at 0x40, away from upstream's. */
+const BIN_LOOK = 0x40;
 
 const BIN_CURSOR_EMBEDDED = 0x10;
 const BIN_CURSOR_SHAPE = 0x11;
@@ -407,6 +409,7 @@ export function inputSender(channel, mouseChannel) {
       lastRelSendStart = 0;
     }
     if (channel.readyState === 'open') {
+      flushLook();
       flushWheel();
       flushMove();
       flushDeferredSettle();
@@ -450,6 +453,17 @@ export function inputSender(channel, mouseChannel) {
       }
     };
   }
+  let pendingLook = null;
+  function flushLook() {
+    if (!pendingLook || channel.readyState !== 'open') return;
+    const view = new DataView(new ArrayBuffer(10));
+    view.setUint8(0, BIN_LOOK);
+    view.setUint8(1, (pendingLook.modifiers || 0) & 0xff);
+    view.setFloat32(2, pendingLook.dx, true);
+    view.setFloat32(6, pendingLook.dy, true);
+    pendingLook = null;
+    channel.send(view.buffer);
+  }
   function clearMovePending() {
     pendingMove = null;
     if (movePaceTimer) {
@@ -482,6 +496,7 @@ export function inputSender(channel, mouseChannel) {
   }
   function cancelPending() {
     clearMovePending();
+    pendingLook = null;
     pendingWheel = null;
     if (wheelPaceTimer) {
       clearTimeout(wheelPaceTimer);
@@ -491,6 +506,14 @@ export function inputSender(channel, mouseChannel) {
   }
   const sender = (event) => {
     if (channel.readyState === 'open') activeSender = sender;
+    if (event.type === 'look') {
+      if (channel.readyState !== 'open') return false;
+      if (pendingLook && pendingLook.modifiers !== event.modifiers) flushLook();
+      pendingLook = { ...event, dx: (pendingLook?.dx ?? 0) + event.dx, dy: (pendingLook?.dy ?? 0) + event.dy };
+      if ((channel.bufferedAmount || 0) === 0) flushLook();
+      return true;
+    }
+    flushLook();
     if (event.type === 'pointer' && event.action === 'move') {
       const target = moveChannel(event);
       if (target.readyState !== 'open') return false;

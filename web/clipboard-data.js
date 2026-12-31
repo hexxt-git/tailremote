@@ -31,11 +31,26 @@ export function extractClipboardData(dt) {
     });
     return { kind: 'files', files };
   }
-  const html = dt.getData('text/html');
-  const text = dt.getData('text/plain');
+  return richOrPlain(dt.getData('text/html'), dt.getData('text/plain'));
+}
+
+/** HTML only when plain text would lose something. */
+export function richOrPlain(html, text) {
   if (html && (hasHtmlMedia(html) || !text)) return { kind: 'html', html, text };
   if (text) return { kind: 'text', text };
   return { kind: 'empty' };
+}
+
+/** Takes the pictures out of a payload. `imagesOff` means nothing else was in it. */
+export function withoutImages(payload) {
+  if (payload?.kind === 'files') {
+    const files = payload.files.filter((file) => !file.type?.startsWith('image/'));
+    return files.length ? { kind: 'files', files } : { kind: 'imagesOff' };
+  }
+  if (payload?.kind === 'html' && hasHtmlMedia(payload.html)) {
+    return payload.text ? { kind: 'text', text: payload.text } : { kind: 'imagesOff' };
+  }
+  return payload;
 }
 
 export async function readClipboardPayload(clipboard) {

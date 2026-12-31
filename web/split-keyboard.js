@@ -1,6 +1,6 @@
 import { keyHaptic } from './haptics.js';
 import { t } from './i18n.js';
-import { createKeyEngine, layoutKeys, nearestKey, portraitHeight } from './keyboard-core.js';
+import { FN_KEYS, TAP_DROP, createKeyEngine, layoutKeys, portraitHeight, readTap } from './keyboard-core.js';
 import { SETTINGS, getSetting, onSetting, setSetting } from './settings.js';
 
 const ICONS = {
@@ -15,10 +15,10 @@ const ICONS = {
   ControlLeft: '<path d="m6 14.500 6-6 6 6"/>',
   AltLeft: '<path d="M3.500 6H9l6 12h5.500M14.500 6h6"/>',
   MetaLeft: '<path d="M9 9h6v6H9zM9 9H6.500A2.500 2.500 0 1 1 9 6.500zM15 9V6.500A2.500 2.500 0 1 1 17.500 9zM15 15h2.500a2.500 2.500 0 1 1-2.500 2.500zM9 15v2.500A2.500 2.500 0 1 1 6.500 15z"/>',
-  ArrowLeft: '<path d="M14.500 6.500 9 12l5.500 5.500"/>',
-  ArrowRight: '<path d="M9.500 6.500 15 12l-5.500 5.500"/>',
-  ArrowUp: '<path d="M6.500 14.500 12 9l5.500 5.500"/>',
-  ArrowDown: '<path d="M6.500 9.500 12 15l5.500-5.500"/>',
+  ArrowLeft: '<path d="M11 6.500 5.500 12l5.500 5.500M5.500 12h13"/>',
+  ArrowRight: '<path d="M13 6.500 18.500 12 13 17.500M18.500 12h-13"/>',
+  ArrowUp: '<path d="M6.500 11 12 5.500l5.500 5.500M12 5.500v13"/>',
+  ArrowDown: '<path d="M6.500 13 12 18.500l5.500-5.500M12 18.500v-13"/>',
   Home: '<path d="M16.500 6.500 11 12l5.500 5.500M7.500 6v12"/>',
   End: '<path d="M7.500 6.500 13 12l-5.500 5.500M16.500 6v12"/>',
   PageUp: '<path d="M7 12.500 12 7.500l5 5M7 18l5-5 5 5"/>',
@@ -37,32 +37,65 @@ const NAMES = {
   ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down', Home: 'Home', End: 'End', PageUp: 'Page up', PageDown: 'Page down',
 };
 const MODIFIER_KEYS = new Set(['ShiftLeft', 'ShiftRight', 'ControlLeft', 'AltLeft', 'MetaLeft', 'Fn']);
+const PAGE_KEYS = { Symbols: 'symbols', More: 'more', Letters: 'letters' };
 const PADDING = 4;
 const NARROW = 384;
+const HOLD_MS = 350;
+const SLIDE_START = 18;
+const SLIDE_STEP = 11;
 
 const isLetter = (code) => code.startsWith('Key');
+const isShifted = (code) => code.startsWith('^');
+const bare = (code) => (isShifted(code) ? code.slice(1) : code);
+const isText = (code) => isLetter(code) || code === 'Space' || Boolean(SHIFTED[bare(code)]);
 
+/** The character a key types. */
+function charOf(code, shift = false) {
+  if (code === 'Space') return ' ';
+  if (isLetter(code)) return shift ? code.slice(3) : code.slice(3).toLowerCase();
+  return SHIFTED[bare(code)][isShifted(code) || shift ? 1 : 0];
+}
 function label(code) {
   if (code === 'Globe') return t('keys.globe');
   if (code === 'System') return t('keys.system');
   if (code === 'Hide') return t('keys.hide');
-  return NAMES[code] ?? (isLetter(code) ? code.slice(3) : SHIFTED[code]?.[0] ?? code);
+  if (PAGE_KEYS[code]) return t('keys.' + PAGE_KEYS[code]);
+  return NAMES[code] ?? (isText(code) ? charOf(code, true) : code);
 }
 
-function face(node, code) {
+const TEXT = { Escape: 'esc', Fn: 'fn', Space: '', Symbols: '?123', More: '=\\<', Letters: 'ABC' };
+function face(node, code, held) {
   if (ICONS[code]) {
     node.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[code]}</svg>`;
-  } else if (SHIFTED[code]) {
-    const [plain, shifted] = SHIFTED[code];
-    node.replaceChildren(...[shifted, plain].map((text) => Object.assign(document.createElement('span'), { textContent: text })));
-  } else {
-    node.textContent = { Escape: 'esc', Fn: 'fn', Space: '' }[code] ?? (isLetter(code) ? code.slice(3).toLowerCase() : code);
+    return;
   }
+  node.textContent = TEXT[code] ?? (isText(code) ? charOf(code) : code);
+  if (held) node.append(Object.assign(document.createElement('small'), { textContent: charOf(held) }));
 }
 
-function kind(code) {
-  if (/^F\d/.test(code)) return 'keyFn';
-  return isLetter(code) || SHIFTED[code] || code === 'Space' ? 'keyChar' : 'keyMod';
+function classOf({ code, row }) {
+  const kind = /^F\d/.test(code) ? 'keyFn' : isText(code) ? 'keyChar' : 'keyMod';
+  return ['kbKey', kind, row === 'strip' && 'keyStrip', TEXT[code] && 'keySmall'].filter(Boolean).join(' ');
+}
+const placeAt = (node, { x, y, w, h }) =>
+  Object.assign(node.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
+
+/** A still picture of the keyboard in one of its styles. */
+export function previewKeyboard(style, { width, height }) {
+  const root = document.createElement('div');
+  root.className = 'kbPreview';
+  root.dataset.look = style;
+  root.setAttribute('aria-hidden', 'true');
+  const board = Object.assign(document.createElement('div'), { className: 'kbKeys' });
+  board.append(...layoutKeys({ width, height }).map((key) => {
+    const node = document.createElement('span');
+    node.className = classOf(key);
+    placeAt(node, key);
+    face(node, key.code, key.held);
+    return node;
+  }));
+  root.append(board);
+  return root;
 }
 
 /**
@@ -75,7 +108,11 @@ export function installSplitKeyboard({ root, input, useSystemKeyboard, onToggle 
   const { body } = document;
   let open = false;
   let keys = [];
-  let layer = {};
+  let page = 'letters';
+  let symbolTyped = false;
+  /** The letter typed just before, '' at the start of a word. */
+  let previous = '';
+  let shownBox = '';
   let nodes = new Map();
   let frame = 0;
 
@@ -99,11 +136,11 @@ export function installSplitKeyboard({ root, input, useSystemKeyboard, onToggle 
       node.classList.toggle('on', on);
       node.classList.toggle('locked', phase === 'locked');
       if (MODIFIER_KEYS.has(code) || code === 'CapsLock') node.setAttribute('aria-pressed', String(on));
-      const shown = fn && layer[code] ? layer[code] : code;
+      const shown = (fn && FN_KEYS[code]) || code;
       if (node.dataset.shown !== shown) {
         node.dataset.shown = shown;
         node.setAttribute('aria-label', label(shown));
-        face(node, shown);
+        face(node, shown, shown === code ? node.held : undefined);
       }
     }
   }
@@ -115,7 +152,9 @@ export function installSplitKeyboard({ root, input, useSystemKeyboard, onToggle 
     const height = window.innerHeight;
     const portrait = height >= width;
     const side = getSetting('keyboardSide');
-    const functionRow = getSetting('functionRow') === 'on';
+    const rows = {
+      page, functionRow: getSetting('functionRow') === 'on', numberRow: getSetting('numberRow') === 'on',
+    };
     const pads = {
       left: PADDING + (portrait || side === 'left' ? safe('left') : 0),
       right: PADDING + (portrait || side === 'right' ? safe('right') : 0),
@@ -125,7 +164,7 @@ export function installSplitKeyboard({ root, input, useSystemKeyboard, onToggle 
     const boxWidth = portrait ? width : Math.round((width * getSetting('keyboardWidth')) / 100);
     const inner = boxWidth - pads.left - pads.right;
     const boxHeight = portrait
-      ? portraitHeight({ width: inner, available: height, functionRow }) + pads.top + pads.bottom
+      ? portraitHeight({ available: height, ...rows }) + pads.top + pads.bottom
       : height;
 
     body.classList.toggle('kb-narrow', (portrait ? width : width - boxWidth) < NARROW);
@@ -138,22 +177,25 @@ export function installSplitKeyboard({ root, input, useSystemKeyboard, onToggle 
     root.style.height = boxHeight + 'px';
     board.style.inset = `${pads.top}px ${pads.right}px ${pads.bottom}px ${pads.left}px`;
 
-    ({ keys, fn: layer } = layoutKeys({
-      width: inner, height: boxHeight - pads.top - pads.bottom, portrait, functionRow,
-    }));
+    keys = layoutKeys({ width: inner, height: boxHeight - pads.top - pads.bottom, ...rows });
     const old = nodes;
     nodes = new Map();
-    for (const { code, x, y, w, h } of keys) {
-      const node = old.get(code) ?? document.createElement('button');
+    for (const key of keys) {
+      const node = old.get(key.code) ?? document.createElement('button');
+      if (node.held !== key.held) delete node.dataset.shown;
+      node.held = key.held;
       node.type = 'button';
       node.tabIndex = -1;
-      node.dataset.code = code;
-      node.className = 'kbKey ' + kind(code) + (['Escape', 'Fn'].includes(code) ? ' keySmall' : '');
-      Object.assign(node.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
-      nodes.set(code, node);
+      node.dataset.code = key.code;
+      node.className = classOf(key);
+      placeAt(node, key);
+      nodes.set(key.code, node);
     }
     board.replaceChildren(...nodes.values());
     paint();
+    const box = [root.dataset.side, boxWidth, boxHeight].join();
+    if (box === shownBox) return;
+    shownBox = box;
     window.dispatchEvent(new Event('resize'));
     input.revealCursor?.();
   }
@@ -161,14 +203,22 @@ export function installSplitKeyboard({ root, input, useSystemKeyboard, onToggle 
     if (open && !frame) frame = requestAnimationFrame(layout);
   };
 
+  function setPage(next) {
+    page = next;
+    symbolTyped = false;
+    layout();
+  }
+
   function setOpen(next) {
     if (open === next) return;
-    engine.releaseAll();
+    releaseAll();
+    page = 'letters';
     open = next;
     root.hidden = !open;
     body.classList.toggle('kb-open', open);
     if (open) layout();
     else {
+      shownBox = '';
       body.classList.remove('kb-narrow');
       for (const side of ['left', 'right', 'bottom']) body.style.removeProperty('--kb-' + side);
       window.dispatchEvent(new Event('resize'));
@@ -186,15 +236,109 @@ export function installSplitKeyboard({ root, input, useSystemKeyboard, onToggle 
   };
 
   const lifts = new Map();
-  function press(id, code) {
+  /** Fingers on keys that type text. They type when lifted, so a slip can still be corrected. */
+  const typing = new Map();
+  const popups = new Map();
+
+  function popup(id, entry) {
+    popups.get(id)?.remove();
+    popups.delete(id);
+    if (!entry || entry.key.code === 'Space') return;
+    const { x, y, w, h } = entry.key;
+    const shift = board.classList.contains('shifted') !== engine.caps;
+    const node = Object.assign(document.createElement('div'), {
+      className: 'kbPop', textContent: charOf(entry.held ? entry.key.held : entry.key.code, shift && isLetter(entry.key.code) && !entry.held),
+    });
+    const width = Math.max(44, w + 10);
+    const left = Math.min(board.clientWidth - width, Math.max(0, x + w / 2 - width / 2));
+    placeAt(node, { x: left, y: y - h - 10, w: width, h: h + 4 });
+    board.append(node);
+    popups.set(id, node);
+  }
+
+  function track(id, entry, key) {
+    clearTimeout(entry.timer);
+    nodes.get(entry.key?.code)?.classList.remove('touched');
+    entry.key = key;
+    nodes.get(key.code)?.classList.add('touched');
+    popup(id, entry);
+    if (!key.held) return;
+    entry.timer = setTimeout(() => {
+      entry.held = true;
+      keyHaptic();
+      popup(id, entry);
+    }, HOLD_MS);
+  }
+
+  function drop(id) {
+    const entry = typing.get(id);
+    if (!entry) return null;
+    clearTimeout(entry.timer);
+    typing.delete(id);
+    nodes.get(entry.key.code)?.classList.remove('touched');
+    popup(id, null);
+    return entry;
+  }
+
+  function type(id) {
+    const entry = drop(id);
+    if (!entry || entry.slid) return;
+    const code = entry.held ? entry.key.held : entry.key.code;
+    previous = isLetter(code) ? charOf(code) : '';
+    if (isLetter(code)) engine.tap(code);
+    else {
+      const char = charOf(code);
+      engine.tap(bare(code), isShifted(code));
+      if (page !== 'letters' && (char === "'" || (char === ' ' && symbolTyped))) setPage('letters');
+      else symbolTyped = page !== 'letters';
+    }
+    paint();
+  }
+  const typeAll = () => {
+    for (const id of [...typing.keys()]) type(id);
+  };
+
+  function press(id, key, x = 0, y = 0) {
+    const { code } = key;
     keyHaptic();
+    typeAll();
+    if (isText(code) && !engine.chord) {
+      const entry = { x, y };
+      typing.set(id, entry);
+      track(id, entry, key);
+      return;
+    }
+    if (!MODIFIER_KEYS.has(code)) previous = '';
     if (ON_LIFT[code]) lifts.set(id, code);
+    else if (PAGE_KEYS[code]) setPage(PAGE_KEYS[code]);
     else if (code === 'Globe') input.keyCombo('ControlLeft', 'Space');
-    else engine.press(id, code, layer);
+    else if (isShifted(code)) engine.tap(bare(code), true);
+    else engine.press(id, code, FN_KEYS);
     paint();
     if (ON_LIFT[code] || code === 'Globe') nodes.get(code)?.classList.add('down');
   }
+  function move(id, x, y) {
+    const entry = typing.get(id);
+    if (!entry || entry.held) return;
+    if (entry.key.code === 'Space') {
+      if (!entry.slid && Math.abs(x - entry.x) < SLIDE_START) return;
+      if (!entry.slid) {
+        entry.slid = true;
+        entry.x = x;
+        previous = '';
+      }
+      const steps = Math.trunc((x - entry.x) / SLIDE_STEP);
+      entry.x += steps * SLIDE_STEP;
+      for (let i = 0; i < Math.abs(steps); i += 1) engine.tap(steps < 0 ? 'ArrowLeft' : 'ArrowRight');
+      return;
+    }
+    if (Math.hypot(x - entry.x, y - entry.y) < entry.key.w * 0.45) return;
+    const key = readTap(keys, x, y, '');
+    if (key && key !== entry.key && isText(key.code) && key.code !== 'Space') track(id, entry, key);
+  }
   function release(id, cancelled) {
+    if (cancelled) drop(id);
+    else type(id);
     const code = lifts.get(id);
     lifts.delete(id);
     engine.release(id);
@@ -202,13 +346,25 @@ export function installSplitKeyboard({ root, input, useSystemKeyboard, onToggle 
     if (code && !cancelled) ON_LIFT[code]();
   }
 
+  const at = (event) => {
+    const box = board.getBoundingClientRect();
+    return [event.clientX - box.left, event.clientY - box.top];
+  };
   board.addEventListener('pointerdown', (event) => {
     event.preventDefault();
-    const box = board.getBoundingClientRect();
-    const key = nearestKey(keys, event.clientX - box.left, event.clientY - box.top);
+    const [x, y] = at(event);
+    const aim = y - TAP_DROP * (nodes.get('Space')?.offsetHeight ?? 0);
+    // Whatever another finger still holds comes first, and decides which letter is likely next.
+    typeAll();
+    const key = readTap(keys, x, aim, previous);
     if (!key) return;
     try { board.setPointerCapture(event.pointerId); } catch {}
-    press(event.pointerId, key.code);
+    press(event.pointerId, key, x, aim);
+  });
+  board.addEventListener('pointermove', (event) => {
+    if (!typing.has(event.pointerId)) return;
+    const [x, y] = at(event);
+    move(event.pointerId, x, y - TAP_DROP * (nodes.get('Space')?.offsetHeight ?? 0));
   });
   board.addEventListener('pointerup', (event) => release(event.pointerId, false));
   board.addEventListener('pointercancel', (event) => release(event.pointerId, true));
@@ -217,7 +373,7 @@ export function installSplitKeyboard({ root, input, useSystemKeyboard, onToggle 
   board.addEventListener('click', (event) => {
     const code = event.detail === 0 && event.target.closest('.kbKey')?.dataset.code;
     if (!code) return;
-    press('click', code);
+    press('click', keys.find((key) => key.code === code));
     release('click', false);
   });
   for (const type of ['contextmenu', 'mousedown', 'touchstart']) {
@@ -242,16 +398,20 @@ export function installSplitKeyboard({ root, input, useSystemKeyboard, onToggle 
   input.onScreenKeysReleased = () => {
     engine.forget();
     lifts.clear();
+    for (const id of [...typing.keys()]) drop(id);
     paint();
   };
   input.onClick = () => {
     engine.clicked();
+    previous = '';
     paint();
   };
-  const releaseAll = () => {
+  function releaseAll() {
+    for (const id of [...typing.keys()]) drop(id);
     engine.releaseAll();
+    previous = '';
     paint();
-  };
+  }
   let size = '';
   window.addEventListener('resize', (event) => {
     if (!event.isTrusted) return;
@@ -264,7 +424,7 @@ export function installSplitKeyboard({ root, input, useSystemKeyboard, onToggle 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') releaseAll();
   });
-  for (const name of ['functionRow', 'keyboardSide', 'keyboardWidth', 'keyboardStyle']) onSetting(name, relayout);
+  for (const name of ['functionRow', 'numberRow', 'keyboardSide', 'keyboardWidth', 'keyboardStyle']) onSetting(name, relayout);
   onSetting('modifierMode', releaseAll);
   onSetting('keyboard', (value) => {
     if (value !== 'custom') setOpen(false);

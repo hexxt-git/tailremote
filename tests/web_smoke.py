@@ -449,7 +449,7 @@ def main() -> int:
                 })()""", session_id,
             )
             for primary, result in zip(['reconnect', 'dataSaverButton', 'fallbackH264Button'], layout):
-                if result != {"ids": [primary, "copyForAI"], "sameRow": True, "ordered": True, "blue": "rgb(37, 99, 235)"}:
+                if result != {"ids": [primary, "copyForAI"], "sameRow": True, "ordered": True, "blue": "rgb(59, 130, 246)"}:
                     raise RuntimeError(f"Overlay recovery layout failed: {result!r}")
 
             cdp.evaluate("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))", session_id)

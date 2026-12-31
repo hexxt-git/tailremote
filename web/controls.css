@@ -1,8 +1,11 @@
-#controls {
+#controls,
+.ctlLayer {
   position: absolute;
   inset: 0;
-  z-index: 2;
   pointer-events: none;
+}
+#controls {
+  z-index: 2;
   transition: opacity 0.18s ease;
 }
 #controls.ctlOff {
@@ -11,59 +14,58 @@
 #controls.ctlOff .ctl {
   pointer-events: none;
 }
-#controls :is(.ctl, .ctlGroup)[hidden],
-#controls.typing .ctlKeyboard,
+#controls.typing .ctl-keyboard,
 #controls.direct .needsPointer,
-#controls.notMac :is([data-toggle='spaces'], [data-toggle='overview']) {
+#controls.notMac .ctl-space {
   display: none;
 }
-.ctlGroup {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+
+/* With a real mouse in hand only the keyboard button is worth its space. Touching the picture brings the rest back. */
+body.real-mouse :is(#mouseDock, #dockSpaces, #controls .ctl:not(.ctl-keyboard)) {
+  display: none;
 }
-#controls > .ctlGroup {
+
+/* Each corner is a point; its controls are placed outwards from there. */
+.ctlCorner {
   position: absolute;
-  bottom: calc(max(12px, var(--safe-bottom)) + 8px);
-  zoom: var(--dock-zoom, 1);
+  width: 0;
+  height: 0;
+  zoom: var(--ctl-zoom, 1);
 }
-body.kb-narrow #controls > .ctlGroup {
-  zoom: calc(0.78 * var(--dock-zoom, 1));
+.ctlCorner:is(.left, .right, .center) {
+  bottom: max(14px, var(--safe-bottom, 0px));
 }
-#controls > .left,
-#controls.mirror > .right {
-  left: max(14px, var(--safe-left));
+.ctlCorner.left,
+.mirror > .ctlCorner.right {
   right: auto;
-  flex-direction: column;
-  align-items: flex-start;
+  left: max(14px, var(--safe-left, 0px));
 }
-#controls > .right,
-#controls.mirror > .left {
-  right: max(14px, var(--safe-right));
+.ctlCorner.right,
+.mirror > .ctlCorner.left {
   left: auto;
-  flex-direction: column;
-  align-items: flex-end;
+  right: max(14px, var(--safe-right, 0px));
 }
-#controls > .middle {
+.ctlCorner.center {
   left: 50%;
-  transform: translateX(-50%);
 }
-#controls > .side {
-  right: 6px;
-  bottom: auto;
+.ctlCorner.side {
   top: 50%;
-  transform: translateY(-50%);
+  right: max(6px, var(--safe-right, 0px));
 }
-#controls.mirror > .side {
+.mirror > .ctlCorner.side {
   right: auto;
-  left: 6px;
+  left: max(6px, var(--safe-left, 0px));
 }
 
 .ctl {
-  position: relative;
-  display: grid;
-  place-items: center;
-  flex: none;
+  position: absolute;
+  bottom: var(--y);
+  left: var(--x);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
   padding: 0;
   border: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: 999px;
@@ -71,15 +73,36 @@ body.kb-narrow #controls > .ctlGroup {
   -webkit-backdrop-filter: blur(12px) saturate(140%);
   backdrop-filter: blur(12px) saturate(140%);
   color: rgba(244, 244, 245, 0.92);
+  line-height: 1;
   pointer-events: auto;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
   transition:
     background-color 0.15s ease,
     border-color 0.15s ease;
 }
-.ctl:is(.held, .scrolling, :active):not(.ctlStick, .ctlSpaces, .ctlPad) {
+.ctlCorner.right > .ctl,
+.mirror > .ctlCorner.left > .ctl {
+  left: auto;
+  right: var(--x);
+}
+.mirror > .ctlCorner.right > .ctl {
+  right: auto;
+  left: var(--x);
+}
+.ctlCorner.side > .ctl {
+  left: auto;
+  right: 0;
+  bottom: auto;
+  transform: translateY(-50%);
+}
+.mirror > .ctlCorner.side > .ctl {
+  right: auto;
+  left: 0;
+}
+.ctl:is(.held, .scrolling, :active):not(.ctlStick, .ctl-keyPad) {
   background: rgba(59, 130, 246, 0.36);
   border-color: rgba(96, 165, 250, 0.65);
 }
@@ -97,127 +120,86 @@ body.kb-narrow #controls > .ctlGroup {
   fill: rgba(255, 255, 255, 0.5);
   stroke: none;
 }
-.ctlRound {
-  width: 52px;
-  height: 52px;
+.ctl svg .solid {
+  fill: currentColor;
 }
-.ctlKeyboard svg {
+.ctl-keyboard svg {
   width: 46px;
   height: 46px;
 }
+.ctl small {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 10px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: rgba(244, 244, 245, 0.75);
+}
+.ctlCap {
+  font-size: 18px;
+  font-weight: 550;
+}
+.ctlCap.word {
+  font-size: 12px;
+}
+.ctl.tiny :is(small, .ctlCap + small) {
+  display: none;
+}
+.ctl.tiny .ctlCap:not(.word) {
+  font-size: 16px;
+}
 
-.ctlSpaces {
-  width: 56px;
-  height: 56px;
-}
-.ctlSpaces.large {
-  width: 92px;
-  height: 92px;
-}
-.ctlStick {
-  width: 116px;
-  height: 116px;
-}
-.ctlStick.small {
-  width: 84px;
-  height: 84px;
-}
-.ctl:is(.ctlSpaces, .ctlStick, .ctlPad) svg {
+.ctl:is(.ctlStick, .ctl-spaces, .ctl-keyPad, .ctl-mouse) svg {
   width: 100%;
   height: 100%;
   overflow: visible;
   stroke-width: 1.2;
 }
-.ctl:is(.ctlSpaces, .ctlStick) path {
+.ctl:is(.ctlStick, .ctl-spaces) path {
   opacity: 0.6;
 }
 .ctl .knob {
   fill: rgba(255, 255, 255, 0.16);
-}
-/* The knob moves in screen pixels, which the picture's own scale would shrink. */
-.ctl:is(.ctlSpaces, .ctlStick) svg:has(.knob) .knob {
   transform: translate(calc(var(--knob-x, 0px) * var(--knob-scale)), calc(var(--knob-y, 0px) * var(--knob-scale)));
   transition: transform 0.2s var(--ease);
 }
-.ctlSpaces { --knob-scale: 0.82; }
-.ctlSpaces.large { --knob-scale: 0.5; }
-.ctlStick { --knob-scale: 0.4; }
-.ctlStick.small { --knob-scale: 0.55; }
 .ctl.held .knob {
   fill: rgba(59, 130, 246, 0.6);
-  transition: none !important;
+  transition: none;
+}
+.ctlStick.edge {
+  border-color: rgba(96, 165, 250, 0.8);
 }
 
-.ctlPad {
-  width: 92px;
-  height: 92px;
+.ctl:is(.ctl-keyPad, .ctl-mouse) {
   border: 0;
+  border-radius: 0;
   background: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-.ctlPad .padShape {
+.ctl .padShape {
   fill: rgba(18, 18, 22, 0.44);
   stroke: rgba(255, 255, 255, 0.24);
-  stroke-width: 0.6;
+  stroke-width: 0.5;
 }
-.ctlPad [data-side] {
+.ctl-mouse .padShape {
+  stroke-width: 1;
+}
+.ctl-keyPad [data-side] {
   opacity: 0.75;
 }
-.ctlPad[data-push='left'] [data-side='left'],
-.ctlPad[data-push='right'] [data-side='right'],
-.ctlPad[data-push='up'] [data-side='up'],
-.ctlPad[data-push='down'] [data-side='down'] {
+.ctl-keyPad[data-push*='0'] [data-side='0'],
+.ctl-keyPad[data-push*='1'] [data-side='1'],
+.ctl-keyPad[data-push*='2'] [data-side='2'],
+.ctl-keyPad[data-push*='3'] [data-side='3'] {
   opacity: 1;
   stroke: #60a5fa;
   stroke-width: 2.4;
 }
 
-.ctlFace {
-  display: grid;
-  grid-template: 'keyboard .' auto 'left right' auto / auto auto;
-  gap: 10px;
-}
-.ctlFace .ctlKeyboard {
-  grid-area: keyboard;
-}
-.ctlFace .ctlRound {
-  width: 58px;
-  height: 58px;
-}
-.ctlFace .ctlRound:nth-child(2) {
-  grid-area: right;
-  margin-top: -34px;
-  margin-bottom: 34px;
-}
-.ctlFace .ctlRound:nth-child(3) {
-  grid-area: left;
-}
-/* Without the keyboard button above it, the raised button needs that row for itself. */
-#controls.typing .ctlFace {
-  padding-top: 34px;
-}
-
-.ctlBlock {
-  gap: 6px;
-}
-.ctlHalf {
-  width: 68px;
-  height: 92px;
-  border-radius: 34px 12px 12px 34px;
-}
-.ctlHalf:last-child {
-  border-radius: 12px 34px 34px 12px;
-}
-.ctlWheel {
-  width: 30px;
-  height: 92px;
+.ctl-wheel {
   overflow: hidden;
-}
-.ctlWheel.tall {
-  width: 34px;
-  height: min(220px, 44cqh);
-  height: min(220px, 44vh);
 }
 .ctlRidges {
   position: absolute;
@@ -228,22 +210,46 @@ body.kb-narrow #controls > .ctlGroup {
   mask-image: linear-gradient(to bottom, transparent, #000 22%, #000 78%, transparent);
   pointer-events: none;
 }
-.ctlWide {
-  width: 84px;
-  height: 52px;
-  border-radius: 26px 10px 10px 26px;
+.shape-startHalf {
+  border-radius: 34px 12px 12px 34px;
 }
-.ctlWide:last-child {
-  border-radius: 10px 26px 26px 10px;
+.shape-endHalf {
+  border-radius: 12px 34px 34px 12px;
 }
-.middle:has(.ctlWide) {
-  gap: 6px;
+.mirror .shape-startHalf {
+  border-radius: 12px 34px 34px 12px;
 }
-.ctlStep {
-  width: 66px;
-  height: 52px;
+.mirror .shape-endHalf {
+  border-radius: 34px 12px 12px 34px;
+}
+.shape-pedal,
+.ctl-space {
   border-radius: 18px;
 }
-.middle:has(.ctlStep) {
-  gap: 8px;
+
+.ctlPreview .ctl {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  pointer-events: none;
+}
+.ctlPreview .ctl:not(.ctl-keyPad, .ctl-mouse) {
+  border-color: rgba(255, 255, 255, 0.4);
+  border-width: 1.5px;
+  background: #1c1c20;
+}
+.ctlPreview .padShape {
+  fill: #1c1c20;
+  stroke: rgba(255, 255, 255, 0.4);
+}
+.ctlPreview small {
+  display: none;
+}
+.ctlPreview .ctlCap {
+  font-size: 24px;
+}
+.ctlPreview .ctlCap.word {
+  font-size: 15px;
+}
+.ctlPreview .tiny .ctlCap.word {
+  font-size: 13px;
 }

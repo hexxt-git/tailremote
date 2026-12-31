@@ -17,7 +17,8 @@ def run_spaces_stick_check(cdp: Any, base_url: str, status_state: dict[str, Any]
     target, sid = open_cdp_target(cdp)
     try:
         cdp.call('Emulation.setTouchEmulationEnabled', {'enabled': True, 'maxTouchPoints': 5}, session_id=sid)
-        cdp.call('Page.addScriptToEvaluateOnNewDocument', {'source': DIRECT_TOUCH_INIT_SCRIPT}, session_id=sid)
+        layout = "localStorage.setItem('tailremote.setting.controls', 'desktop.mouseSpaces');"
+        cdp.call('Page.addScriptToEvaluateOnNewDocument', {'source': layout + DIRECT_TOUCH_INIT_SCRIPT}, session_id=sid)
 
         def touch(kind: str, points: list[dict[str, float]]) -> None:
             cdp.call('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': points}, session_id=sid)
@@ -34,7 +35,7 @@ def run_spaces_stick_check(cdp: Any, base_url: str, status_state: dict[str, Any]
             cdp.call('Page.navigate', {'url': f'{base_url}/display/spaces-stick'}, session_id=sid)
             wait_until(lambda: cdp.evaluate("window.__directInputOpen === true && !document.getElementById('dockKeyboard').hidden", sid),
                        'Spaces stick input did not open')
-            cdp.evaluate("document.getElementById('connection').style.display = 'none'", sid)
+            cdp.evaluate("document.getElementById('connection').hidden = true", sid)
 
         load('windows', 390, 844)
         if not cdp.evaluate("document.getElementById('dockSpaces').hidden", sid):

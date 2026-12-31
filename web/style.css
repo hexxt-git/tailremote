@@ -249,7 +249,7 @@ body.view-mode {
 }
 #connection:not(.bare) #connectionHome,
 #viewer:has(#connection.bare:not([hidden])) #toolbar,
-#viewer:has(#connection:not([hidden])) :is(#statsHud, #mouseDock, #dockKeyboard, #dockSpaces) {
+#viewer:has(#connection:not([hidden])) :is(#statsHud, #mouseDock, #dockKeyboard, #dockSpaces, #controls) {
   display: none;
 }
 .connectionActions {
@@ -1809,22 +1809,24 @@ body.touch-mode #qualityButton,
 body.touch-mode #toolbar .divider {
   display: none;
 }
-body.touch-mode #viewer:has(#controls:not([hidden])) #transferStack {
-  left: 50%;
+/* Keyboards and controls own the bottom of a phone. */
+body.touch-mode #transferStack {
+  top: calc(max(8px, var(--safe-top)) + 64px);
+  width: max-content;
+  max-width: min(420px, calc(100% - 28px));
   right: auto;
+  bottom: auto;
+  left: 50%;
+  flex-direction: column-reverse;
   align-items: center;
   transform: translateX(-50%);
-  bottom: 240px;
+}
+/* Both open under the toolbar, and a message would swallow taps meant for the panel. */
+body.touch-mode:has(#panel[open]) #transferStack {
+  visibility: hidden;
 }
 body.touch-mode #toolbar .touch-only:not([hidden]) {
   display: inline-flex;
-}
-body.touch-mode #viewer:has(#mouseDock:not([hidden]):not(.dock-hidden)) #transferStack {
-  left: 50%;
-  right: auto;
-  align-items: center;
-  transform: translateX(-50%);
-  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 90px);
 }
 #viewer:has(#connection:not([hidden])) #touchCursor {
   display: none;
