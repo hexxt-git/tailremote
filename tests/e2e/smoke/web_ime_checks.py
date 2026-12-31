@@ -384,7 +384,7 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
                   await video.play().catch(() => {});
                   document.getElementById('connection').style.display = 'none';
                   const mouseBtn = document.getElementById('mouseButton');
-                  if (mouseBtn?.getAttribute('aria-pressed') === 'true') mouseBtn.click();
+                  if (mouseBtn?.dataset.mode === 'trackpad') mouseBtn.click();
                   document.getElementById('dockKeyboard').click();
                 })()""",
                 android_sid,

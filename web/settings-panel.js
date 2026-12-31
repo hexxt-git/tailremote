@@ -1,4 +1,5 @@
 import { layoutChoices, previewLayout } from './controls.js';
+import { canBuzz, clickHaptic, keyHaptic } from './haptics.js';
 import { t } from './i18n.js';
 import { canSwapCtrlCmd } from './input.js';
 import { layoutOf, takesExtra } from './layouts.js';
@@ -89,7 +90,7 @@ function describeSections(ctx) {
       onOff('functionRow', { state: customOnly }),
       stored('modifierMode', { hint: true, state: customOnly }),
       onOff('keyRepeat', { state: customOnly }),
-      onOff('keyHaptics', { state: () => (navigator.vibrate ? customOnly() : null) }),
+      onOff('keyHaptics', { state: () => (canBuzz() ? customOnly() : null) }),
       stored('keyboardSide', { options: ['left', 'right'], state: customOnly }),
       range('keyboardWidth', percent, { state: customOnly }),
       {
@@ -114,7 +115,14 @@ function describeSections(ctx) {
       },
       range('pointerSpeed', times, { state: trackpadOnly }),
       onOff('tapDrag', { state: trackpadOnly }),
-      onOff('clickHaptics', { state: () => (navigator.vibrate ? touchOnly() : null) }),
+      onOff('clickHaptics', { state: () => (canBuzz() ? touchOnly() : null) }),
+      stored('hapticStrength', {
+        write(value) {
+          setSetting('hapticStrength', value);
+          (getSetting('clickHaptics') === 'on' ? clickHaptic : keyHaptic)();
+        },
+        state: () => (canBuzz() && [getSetting('clickHaptics'), getSetting('keyHaptics')].includes('on') ? touchOnly() : null),
+      }),
       range('scrollSpeed', times, { state: touchOnly }),
       onOff('naturalScroll', { state: touchOnly }),
     ]],
@@ -201,16 +209,8 @@ function describeSections(ctx) {
       stored('uploadTo', { kind: 'select' }),
     ]],
     ['toolbar', [
-      {
-        id: 'pinned',
-        kind: 'switch',
-        initial: false,
-        read: ctx.getToolbarPinned,
-        write: ctx.setToolbarPinned,
-      },
       stored('toolbarDelay', {
         optionLabel: (seconds) => t('settings.seconds', { n: seconds }),
-        state: () => (ctx.getToolbarPinned() ? null : ''),
       }),
     ]],
   ];

@@ -8,6 +8,8 @@ const BIN_TEXT = 0x07;
 const BIN_MAGNIFY = 0x08;
 /** Only for hosts with the `relativeMouse` feature. Our own messages start at 0x40, away from upstream's. */
 const BIN_LOOK = 0x40;
+/** Only for hosts with `freshPress`: the next press starts a new click, however soon it follows the last. */
+const BIN_FRESH_PRESS = 0x41;
 
 const BIN_CURSOR_EMBEDDED = 0x10;
 const BIN_CURSOR_SHAPE = 0x11;
@@ -514,6 +516,11 @@ export function inputSender(channel, mouseChannel) {
       return true;
     }
     flushLook();
+    if (event.type === 'freshPress') {
+      if (channel.readyState !== 'open') return false;
+      channel.send(Uint8Array.of(BIN_FRESH_PRESS).buffer);
+      return true;
+    }
     if (event.type === 'pointer' && event.action === 'move') {
       const target = moveChannel(event);
       if (target.readyState !== 'open') return false;

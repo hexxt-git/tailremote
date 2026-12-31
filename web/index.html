@@ -197,12 +197,6 @@
             <path d="M9.75 3.5 5.25 8l4.5 4.5" />
           </svg>
         </button>
-        <button id="pinBarButton" class="iconOnly" aria-pressed="false" aria-label="Pin toolbar" data-i18n-aria="toolbar.pin" title="Pin toolbar (keep visible)" data-i18n-title="toolbar.pinTitle">
-          <svg class="icon pinIcon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M5.5 2.75h5l-.75 4 1.75 2H4.5l1.75-2-.75-4Z" />
-            <path d="M8 8.75v4.5" />
-          </svg>
-        </button>
         <button id="displayButton" aria-haspopup="dialog" aria-expanded="false">
           <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="1.75" y="2.5" width="12.5" height="8.5" rx="1.5" />
@@ -240,12 +234,21 @@
           </svg>
           <span class="btnLabel" data-i18n="toolbar.sound">Sound</span>
         </button>
-        <button id="mouseButton" class="touch-only" aria-pressed="false" aria-label="Toggle mouse buttons" data-i18n-aria="toolbar.mouseAria">
-          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="4" y="2" width="8" height="12" rx="4" />
-            <path d="M8 2v4.25" />
+        <button id="mouseButton" class="touch-only" data-mode="trackpad" aria-label="Trackpad mode">
+          <svg class="icon iconTrackpad" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m5 3.500 5.500 16 2.750-6.750L20 10z" />
+          </svg>
+          <svg class="icon iconTouch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 12.500V5.250a1.750 1.750 0 0 1 3.500 0V11l4.750 1a2.750 2.750 0 0 1 2.200 3.100l-.500 3.150A3.250 3.250 0 0 1 15.750 21H12.500a3.500 3.500 0 0 1-2.800-1.400L5.600 14.200a1.600 1.600 0 0 1 2.400-2.100l1 1" />
           </svg>
           <span class="btnLabel" data-i18n="toolbar.mouse">Mouse</span>
+        </button>
+        <button id="hideControlsButton" class="iconOnly touch-only" type="button" aria-pressed="false" aria-label="Hide buttons" title="Hide buttons">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12Z" />
+            <circle cx="12" cy="12" r="2.750" />
+            <path class="slash" d="m4 4 16 16" />
+          </svg>
         </button>
         <button id="fillButton" class="iconOnly" type="button" hidden aria-label="Fill the screen with the front window. Hold for full screen" data-i18n-aria="toolbar.fillAria" title="Fill screen" data-i18n-title="toolbar.fill">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

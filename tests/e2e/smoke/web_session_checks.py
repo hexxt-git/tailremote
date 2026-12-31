@@ -404,9 +404,9 @@ def run_unavailable_storage_check(
                 if initial_path != "/display/disp-1":
                     raise RuntimeError(f"{mode_name}: expected /display/disp-1, got {initial_path!r}")
 
-                pin_seq = cdp.evaluate(
+                hide_seq = cdp.evaluate(
                     """(() => {
-                      const btn = document.getElementById('pinBarButton');
+                      const btn = document.getElementById('hideControlsButton');
                       if (!btn) return null;
                       const a = btn.getAttribute('aria-pressed');
                       btn.click();
@@ -417,8 +417,8 @@ def run_unavailable_storage_check(
                     })()""",
                     session,
                 )
-                if pin_seq != ["false", "true", "false"]:
-                    raise RuntimeError(f"{mode_name}: pin toggle failed: {pin_seq!r}")
+                if hide_seq != ["false", "true", "false"]:
+                    raise RuntimeError(f"{mode_name}: hiding the buttons failed: {hide_seq!r}")
 
                 offers_before_switch = len(offer_requests)
                 cdp.evaluate(

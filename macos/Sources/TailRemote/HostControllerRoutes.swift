@@ -5,7 +5,7 @@ extension HostController {
     private static let supportedFrameRates = [30, 60, 90, 120]
     /// Explained in web/compat.js. Raise `minClient` only when older viewers would break.
     private static let protocolInfo = ["version": 1, "minClient": 0]
-    private static let features = ["relativeMouse", "focusedPaste", "windowFill"]
+    private static let features = ["relativeMouse", "freshPress", "focusedPaste", "windowFill"]
 
     static func normalizeClientIP(_ raw: String?) -> String? {
         guard let raw else { return nil }

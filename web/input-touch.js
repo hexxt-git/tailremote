@@ -18,6 +18,7 @@ export function installTouchInput({
   zoom,
   touchViewer,
   touchCursor,
+  freshPress,
   softKeyboard,
   mode,
   state,
@@ -545,7 +546,7 @@ export function installTouchInput({
 
   // Trackpad mode: a tap, then a second touch that stays or slides, drags.
   // Direct mode uses the same movement for one-finger zoom.
-  const TAP_DRAG_WINDOW_MS = 280;
+  const TAP_DRAG_WINDOW_MS = 340;
   const TAP_DRAG_RADIUS = 60;
   const TAP_DRAG_HOLD_MS = 150;
   const TAP_DRAG_SLOP = 8;
@@ -561,7 +562,9 @@ export function installTouchInput({
     gesture.dragArm = false;
     gesture.tapDrag = true;
     gesture.drag = true;
-    pressGestureButton(0, modifiers());
+    // The tap before it was a click, and a double-click drag zooms windows and selects whole words.
+    freshPress?.();
+    pointer('down', 0, modifiers(), 1);
     grabHaptic();
   }
 
@@ -776,6 +779,14 @@ export function installTouchInput({
         }
         if (isLooking() && g.count === 1) {
           look(dx, dy);
+        } else if (g.direct && !g.drag && g.count === 1 && !zoom.isZoomed && !(zoom.keyboardInset > 0)) {
+          // Nothing to pan, so the finger scrolls what is under it. A shorter slide may
+          // still turn out to be the first finger of a pinch or a two-finger tap.
+          g.moved = true;
+          if (!g.swiped) return;
+          g.kind = 'scroll';
+          send({ type: 'wheel', ...state.pos, dx: -dx, dy: -dy, modifiers: modifiers() });
+          trackVelocity(g, dx, dy);
         } else if (g.kind === 'pan' || (g.direct && !g.drag)) {
           zoom.panBy(dx, dy, g.direct && g.count === 1);
           if (g.direct && g.count === 1) trackVelocity(g, dx, dy);

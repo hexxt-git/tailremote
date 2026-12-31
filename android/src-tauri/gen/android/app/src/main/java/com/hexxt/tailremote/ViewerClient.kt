@@ -29,6 +29,7 @@ class ViewerClient(
   private val onRendererGone: () -> Unit
 ) : WebViewClient() {
   private val clipboard = ClipboardBridge(context)
+  private val haptics = Haptics(context)
 
   /** The saved computer whose viewer is on screen. */
   @Volatile private var viewerAuthority: String? = null
@@ -39,6 +40,10 @@ class ViewerClient(
     if (request.method != "GET" || path.startsWith("/api/")) return null
     if (path == SESSION_SIGNAL) {
       onLive(request.url.getQueryParameter("live") == "1")
+      return response(200, "OK", "text/plain", ByteArray(0))
+    }
+    if (path == HAPTIC_SIGNAL) {
+      haptics.play(request.url.getQueryParameter("kind"), request.url.getQueryParameter("strength"))
       return response(200, "OK", "text/plain", ByteArray(0))
     }
     if (path.startsWith(ClipboardBridge.PATH)) {
@@ -62,7 +67,7 @@ class ViewerClient(
   }
 
   private fun withAppFlags(html: ByteArray): ByteArray {
-    val flags = "<script>window.__trApp={home:'$LAUNCHER_URL',clipboard:true};window.__TAILREMOTE_I18N_BASE__='/i18n'</script>"
+    val flags = "<script>window.__trApp={home:'$LAUNCHER_URL',clipboard:true,haptics:true};window.__TAILREMOTE_I18N_BASE__='/i18n'</script>"
     return html.decodeToString().replaceFirst("<script", "$flags<script").encodeToByteArray()
   }
 
@@ -109,6 +114,7 @@ class ViewerClient(
   private companion object {
     /** The viewer reports here whether a picture is showing. Never reaches the network. */
     const val SESSION_SIGNAL = "/app/session"
+    const val HAPTIC_SIGNAL = "/app/haptic"
     val MIME = mapOf(
       "html" to "text/html",
       "js" to "text/javascript",

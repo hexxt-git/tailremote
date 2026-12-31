@@ -37,6 +37,18 @@ test('inputSender encodes IntlBackslash, IntlRo, and IntlYen into binary key fra
   ]);
 });
 
+test('a fresh press goes out right before the button it is for', () => {
+  const frames = [];
+  const send = inputSender({
+    readyState: 'open', bufferedAmount: 0,
+    send(data) { frames.push([...new Uint8Array(data)]); },
+  });
+  send({ type: 'freshPress' });
+  send({ type: 'pointer', action: 'down', x: 0.5, y: 0.5, button: 0, buttons: 1, modifiers: 0 });
+  assert.deepEqual(frames[0], [0x41]);
+  assert.equal(frames[1][0], 0x02);
+});
+
 test('inputSender encodes IME DOM codes in binary key frames', () => {
   const frames = [];
   const send = inputSender({

@@ -37,9 +37,12 @@ enum BinaryInputFrame: Equatable {
     case pen(BinaryPenFrame)
     /// Pointer movement without a position, in shares of the display's size. Games turn their camera with it.
     case look(modifiers: UInt8, dx: Float, dy: Float)
+    /// The next press starts a new click, however soon it follows the last one.
+    case freshPress
 
     /// This fork's own messages start at 0x40, away from the numbers in wire_frames.h.
     private static let lookOp: UInt8 = 0x40
+    private static let freshPressOp: UInt8 = 0x41
 
     private static func decodeLook(_ raw: UnsafeRawBufferPointer) -> BinaryInputFrame? {
         guard raw.count == 10 else { return nil }
@@ -59,6 +62,7 @@ enum BinaryInputFrame: Equatable {
             return BinaryPenFrame.decode(raw).map(BinaryInputFrame.pen)
         }
         if raw[0] == lookOp { return decodeLook(raw) }
+        if raw[0] == freshPressOp { return raw.count == 1 ? .freshPress : nil }
         guard let base = raw.bindMemory(to: UInt8.self).baseAddress else { return nil }
         var parsed = tr_wire_input_t()
         guard tr_wire_parse_input(base, raw.count, &parsed) else { return nil }
@@ -367,6 +371,9 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
             ) else { return }
             event.flags = flags(fromBits: Int(mods))
             postEvent(event)
+
+        case .freshPress:
+            lastClickTime = 0
 
         case .look(let mods, let dx, let dy):
             guard !stylus.isInContact, !bounds.isEmpty else { return }

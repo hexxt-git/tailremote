@@ -495,7 +495,6 @@ body.view-mode {
   display: block;
 }
 #toolbar #homeButton,
-#toolbar #pinBarButton,
 #toolbar #updateButton {
   width: 32px;
   padding: 0;
@@ -622,15 +621,12 @@ dialog .updatePrimary {
 dialog .updatePrimary:active:not(:disabled) {
   background: #2563eb;
 }
-#toolbar #pinBarButton .pinIcon {
-  transform: rotate(35deg);
-  transition: transform 0.18s ease;
+#hideControlsButton[aria-pressed='false'] .slash,
+#mouseButton[data-mode='trackpad'] .iconTouch,
+#mouseButton[data-mode='touch'] .iconTrackpad {
+  display: none;
 }
-#toolbar #pinBarButton[aria-pressed='true'] .pinIcon {
-  transform: rotate(0deg);
-}
-#toolbar #pinBarButton[aria-pressed='true'],
-#toolbar #mouseButton[aria-pressed='true'] {
+#toolbar #hideControlsButton[aria-pressed='true'] {
   background: var(--accent-soft);
   color: var(--accent-ink);
 }
@@ -1707,7 +1703,7 @@ body:not(.touch-mode) .touch-only {
     display: none;
   }
   #toolbar .disp-item { padding: 0 10px; }
-  #toolbar .disp-more, #toolbar #homeButton, #toolbar #pinBarButton, #toolbar #updateButton { width: 40px; padding: 0; }
+  #toolbar .disp-more, #toolbar #homeButton, #toolbar #updateButton { width: 40px; padding: 0; }
   #revealBar,
   #revealBar[data-relay='true'] {
     top: max(8px, env(safe-area-inset-top));

@@ -270,7 +270,7 @@ extension MediaEngine {
     }()
 
     static let cursorFrames = Dictionary(uniqueKeysWithValues:
-        Set(knownCursorShapes.values).union(["default"]).map { ($0, BinaryControlFrame.encodeCursorShape($0)) }
+        Set(knownCursorShapes.values).union(["default", "none"]).map { ($0, BinaryControlFrame.encodeCursorShape($0)) }
     )
 
     private typealias CursorSeedFunction = @convention(c) () -> Int32
@@ -289,6 +289,14 @@ extension MediaEngine {
         let seed = fn()
         return seed != 0 ? seed : nil
     }
+
+    private typealias CursorVisibleFunction = @convention(c) () -> UInt32
+
+    /// The only call that also sees a cursor hidden by another app. The SDK marks it deprecated without a successor.
+    private static let cursorVisibleFunction: CursorVisibleFunction? = {
+        let rtldDefault = UnsafeMutableRawPointer(bitPattern: -2)
+        return dlsym(rtldDefault, "CGCursorIsVisible").map { unsafeBitCast($0, to: CursorVisibleFunction.self) }
+    }()
 
     private static var cachedCursorSeed: Int32 = 0
     private static var cachedCursorSeedShape = "default"
@@ -327,6 +335,7 @@ extension MediaEngine {
     }
 
     static func currentCursorShape() -> String {
+        if let isVisible = cursorVisibleFunction, isVisible() == 0 { return "none" }
         let seed = currentSystemCursorSeed() ?? 0
         if seed != 0 && cachedCursorSeed == seed {
             return cachedCursorSeedShape

@@ -2,6 +2,7 @@ import { readStorage, writeStorage } from './api.js';
 import { bindSpaces, bindWheel, installControls } from './controls.js';
 import { clickHaptic, keyHaptic } from './haptics.js';
 import { t } from './i18n.js';
+import { layoutOf } from './layouts.js';
 import { getSetting, onSetting, setSetting } from './settings.js';
 import { installSplitKeyboard } from './split-keyboard.js';
 
@@ -43,6 +44,7 @@ export function installMobileUI({
   closePanel,
   restoreStageFocus,
   attach,
+  showToast,
 }) {
   const mouseDock = $('mouseDock');
   const dockKeyboard = $('dockKeyboard');
@@ -67,6 +69,7 @@ export function installMobileUI({
   let draggingCount = 0;
   let splitKeyboard = null;
   let controls = null;
+  let controlsHidden = false;
 
   function refreshTouchMode() {
     if (!touchViewer) {
@@ -88,20 +91,25 @@ export function installMobileUI({
     const dockOn = mouseOn && mouseSet;
     $('viewer').dataset.dock = getSetting('dockSize');
     $('viewer').style.setProperty('--ctl-opacity', getSetting('controlsOpacity') / 100);
-    setDockHidden(mouseDock, !dockOn || kbOpen);
+    setDockHidden(mouseDock, !dockOn || kbOpen || controlsHidden);
     mouseDock.hidden = false;
     if (dockKeyboard) {
       setClass(dockKeyboard, 'dock-solo', !dockOn);
-      setDockHidden(dockKeyboard, kbOpen || splitKeyboard?.isOpen);
+      setDockHidden(dockKeyboard, kbOpen || splitKeyboard?.isOpen || controlsHidden);
       dockKeyboard.setAttribute('aria-pressed', String(Boolean(kbOpen || splitKeyboard?.isOpen)));
       dockKeyboard.hidden = !mouseSet;
     }
     if (dockSpaces) {
-      setDockHidden(dockSpaces, kbOpen);
+      setDockHidden(dockSpaces, kbOpen || controlsHidden);
       dockSpaces.hidden = !mouseSet || !isMac || getSetting('spacesStick') !== 'on';
     }
-    controls?.update({ hidden: kbOpen, direct: !mouseOn, keyboardOpen: Boolean(splitKeyboard?.isOpen), mac: isMac });
-    mouseButton.setAttribute('aria-pressed', String(mouseOn));
+    controls?.update({ hidden: kbOpen || controlsHidden, direct: !mouseOn, keyboardOpen: Boolean(splitKeyboard?.isOpen), mac: isMac });
+    // A camera layout uses every drag to look around, so there is nothing to choose.
+    mouseButton.hidden = Boolean(layoutOf(layout).look) && !controlsHidden;
+    mouseButton.dataset.mode = mouseOn ? 'trackpad' : 'touch';
+    const modeLabel = t(mouseOn ? 'toolbar.trackpadMode' : 'toolbar.touchMode');
+    mouseButton.setAttribute('aria-label', modeLabel);
+    mouseButton.title = modeLabel;
     if (mouseOn) input.showCursor();
     else input.syncCursor();
   }
@@ -118,6 +126,7 @@ export function installMobileUI({
     prefs.touch = prefs.touch === 'direct' ? 'mouse' : 'direct';
     save();
     refreshTouchMode();
+    showToast?.(t(prefs.touch === 'direct' ? 'toolbar.touchModeOn' : 'toolbar.trackpadModeOn'), 2500);
     restoreStageFocus?.(mouseButton);
   };
 
@@ -461,6 +470,17 @@ export function installMobileUI({
 
   return {
     refreshTouchMode,
+    /** Hides or shows every on-screen button. Returns whether they are hidden now. */
+    toggleControls() {
+      controlsHidden = !controlsHidden;
+      const label = t(controlsHidden ? 'toolbar.showButtons' : 'toolbar.hideButtons');
+      const button = $('hideControlsButton');
+      button.setAttribute('aria-pressed', String(controlsHidden));
+      button.setAttribute('aria-label', label);
+      button.title = label;
+      refreshTouchMode();
+      return controlsHidden;
+    },
     isKeyboardOpen: () => Boolean(splitKeyboard?.isOpen),
     releaseKeys() {
       splitKeyboard?.releaseAll();

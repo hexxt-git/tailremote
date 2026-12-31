@@ -229,6 +229,7 @@ def run_touch_cursor_pulse_check(
             "Page.addScriptToEvaluateOnNewDocument",
             {
                 "source": """(() => {
+                  localStorage.removeItem('tailremote.touchMode');
                   window.__touchBtnEvents = [];
                   RTCPeerConnection.prototype.createOffer = () => new Promise(() => {});
                   const origCreateDC = RTCPeerConnection.prototype.createDataChannel;
@@ -480,11 +481,13 @@ def run_direct_touch_pan_and_drag_check(
         cdp.evaluate("document.getElementById('mouseButton').click()", sid)
         wait_until(
             lambda: cdp.evaluate(
-                "document.getElementById('mouseButton').getAttribute('aria-pressed') === 'false' && document.getElementById('touchCursor').hidden",
+                "document.getElementById('mouseButton').dataset.mode === 'touch' && document.getElementById('touchCursor').hidden",
                 sid,
             ),
             "Timed out switching mobile viewer to Direct mode",
         )
+        if cdp.evaluate("localStorage.getItem('tailremote.touchMode')", sid) != "direct":
+            raise RuntimeError("The touch mode was not kept for every display")
 
         def video_rect() -> dict[str, float]:
             return cdp.evaluate(

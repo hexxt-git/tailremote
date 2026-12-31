@@ -17,7 +17,7 @@ def run_spaces_stick_check(cdp: Any, base_url: str, status_state: dict[str, Any]
     target, sid = open_cdp_target(cdp)
     try:
         cdp.call('Emulation.setTouchEmulationEnabled', {'enabled': True, 'maxTouchPoints': 5}, session_id=sid)
-        layout = "localStorage.setItem('tailremote.setting.spacesStick', 'on');"
+        layout = "localStorage.setItem('tailremote.setting.spacesStick', 'on'); localStorage.removeItem('tailremote.touchMode');"
         cdp.call('Page.addScriptToEvaluateOnNewDocument', {'source': layout + DIRECT_TOUCH_INIT_SCRIPT}, session_id=sid)
 
         def touch(kind: str, points: list[dict[str, float]]) -> None:
@@ -111,7 +111,7 @@ def run_trackpad_bottom_check(cdp: Any, base_url: str, status_state: dict[str, A
     try:
         cdp.call('Emulation.setTouchEmulationEnabled', {'enabled': True, 'maxTouchPoints': 5}, session_id=sid)
         cdp.call('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-reduced-motion', 'value': 'reduce'}]}, session_id=sid)
-        cdp.call('Page.addScriptToEvaluateOnNewDocument', {'source': DIRECT_TOUCH_INIT_SCRIPT}, session_id=sid)
+        cdp.call('Page.addScriptToEvaluateOnNewDocument', {'source': "localStorage.removeItem('tailremote.touchMode');" + DIRECT_TOUCH_INIT_SCRIPT}, session_id=sid)
 
         def touch(kind: str, points: list[dict[str, float]]) -> None:
             cdp.call('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': points}, session_id=sid)

@@ -214,8 +214,10 @@ function startViewer() {
   probeViewerHz(true);
 
   const prefKey = () => 'tailremote.display.' + display.id;
+  const TOUCH_MODE_KEY = 'tailremote.touchMode';
   function save() {
     if (!display || !prefs) return;
+    writeStorage('localStorage', TOUCH_MODE_KEY, prefs.touch);
     writeStorage('localStorage', prefKey(), JSON.stringify(Object.fromEntries(Object.entries(prefs).filter(([key]) => key !== 'codec'))));
   }
   const setLabel = (id, text) => {
@@ -348,28 +350,6 @@ function startViewer() {
 
   let hasPlayedFirstFrame = false;
   let initialHideUntil = 0;
-  let toolbarPinned = readStorage('localStorage', 'tailremote.pinBar') === '1';
-  function refreshPin() {
-    const btn = $('pinBarButton');
-    btn.setAttribute('aria-pressed', String(toolbarPinned));
-    btn.title = toolbarPinned ? t('toolbar.unpinTitle') : t('toolbar.pinTitle');
-    if (toolbarPinned) {
-      clearTimeout(hideTimer);
-      toolbar.classList.remove('collapsed');
-      $('revealBar').classList.remove('visible');
-    } else {
-      scheduleHide();
-    }
-  }
-  function setToolbarPinned(pinned) {
-    toolbarPinned = pinned;
-    writeStorage('localStorage', 'tailremote.pinBar', toolbarPinned ? '1' : '0');
-    refreshPin();
-  }
-  $('pinBarButton').onclick = () => {
-    setToolbarPinned(!toolbarPinned);
-    restoreStageFocus($('pinBarButton'));
-  };
   const hideDelay = () => ({ 5: 5000, 10: 10000 })[getSetting('toolbarDelay')] ?? 2400;
   function reveal(delay = hideDelay()) {
     toolbar.classList.remove('collapsed');
@@ -377,7 +357,7 @@ function startViewer() {
     scheduleHide(delay);
   }
   function canCollapse() {
-    return hasPlayedFirstFrame && !toolbarPinned && !panel.open && $('connection').hidden &&
+    return hasPlayedFirstFrame && !panel.open && $('connection').hidden &&
       !$('viewer').classList.contains('bar-dragging');
   }
   function collapse() {
@@ -392,11 +372,11 @@ function startViewer() {
     const baseMs = typeof delay === 'number' ? delay : hideDelay();
     const waitMs = Math.max(baseMs, initialHideUntil - performance.now());
     hideTimer = setTimeout(() => {
-      if (toolbarPinned || toolbar.matches(':focus-within') || panel.open) return;
+      if (toolbar.matches(':focus-within') || panel.open) return;
       collapse();
     }, waitMs);
   }
-  refreshPin();
+  scheduleHide();
 
   function showNoDisplay(status) {
     const message = status.desktopSessionUnavailable
@@ -612,7 +592,8 @@ function startViewer() {
     } else {
       prefs.dataSaver = Boolean(prefs.dataSaver);
     }
-    if (touch) prefs.touch = touch;
+    // One choice for every display: it is about the hand, not the screen.
+    prefs.touch = readStorage('localStorage', TOUCH_MODE_KEY) || touch || prefs.touch;
     prefs.codec = chosenCodec();
     prefs.fps = streamMode(prefs).fps;
     save();
@@ -842,6 +823,11 @@ function startViewer() {
       return true;
     };
   }
+  $('hideControlsButton').onclick = () => {
+    const hidden = toggleControls();
+    restoreStageFocus($('hideControlsButton'));
+    if (hidden) collapse();
+  };
   // A key held on screen would stay down behind the panel.
   new MutationObserver(() => { if (panel.open) releaseKeys(); }).observe(panel, { attributes: true, attributeFilter: ['open'] });
   $('switchDirection').onclick = () => session.connect(true);
@@ -948,6 +934,7 @@ function startViewer() {
     onRemoteClipboardAction: transfer.noteRemoteClipboardAction,
     planEdgeCross,
     canMoveRelative: () => supports(host, 'relativeMouse'),
+    canPressFresh: () => supports(host, 'freshPress'),
   });
   panels = installPanels({
     panel,
@@ -994,8 +981,6 @@ function startViewer() {
     canUseHevc,
     soundOn,
     setSound,
-    getToolbarPinned: () => toolbarPinned,
-    setToolbarPinned,
     setTouchMode: (mode) => {
       input.flushPendingTap?.();
       prefs.touch = mode;
@@ -1021,8 +1006,9 @@ function startViewer() {
   const keyboardZoom = Object.create(zoom, {
     setKeyboardInset: { value: (...args) => zoom.setKeyboardInset?.(...(fitsKeyboard() ? [0] : args)) },
   });
-  const { refreshTouchMode, closeKeyboard, releaseKeys } = installMobileUI({
+  const { refreshTouchMode, closeKeyboard, releaseKeys, toggleControls } = installMobileUI({
     attach: () => $('attachInput').click(),
+    showToast: (message, ms) => transfer.showToast(message, ms),
     touchViewer,
     zoom: keyboardZoom,
     input,
@@ -1052,7 +1038,6 @@ function startViewer() {
     displaySwitcher?.refresh();
     refreshBadges();
     if (prefs) refreshSound();
-    refreshPin();
     const activeFS = Boolean(document.fullscreenElement);
     setLabel('full', activeFS ? t('toolbar.exitFullscreen') : t('toolbar.fullscreen'));
     if (panel.open) panels.closePanel();

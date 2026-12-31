@@ -109,7 +109,9 @@ export const LAYOUTS = {
       game: true,
       look: true,
       controls: [
-        ['left', 0, 0, 124, { type: 'keyStick', keys: WASD, edge: 'ControlLeft' }],
+        // Holding Control would sprint too, but macOS turns Control with a click into a right
+        // click, and Control with Space into the input language switch.
+        ['left', 0, 0, 124, { type: 'keyStick', keys: WASD, edge: 'doubleTap' }],
         ['left', 0, 138, 42, ESCAPE],
         ['left', 50, 138, 42, KEYBOARD],
         ['right', 62, 42, 70, click(0, 'mine')],

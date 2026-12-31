@@ -11,6 +11,9 @@ const TAP_MS = 220;
 const POINTER_SPEED = 780;
 const SCROLL_SPEED = 1100;
 const LOOK_SPEED = 900;
+/** Games look at the keyboard 20 times a second or more, and take two presses within 350 ms as a double tap. */
+const TAP_AGAIN_MS = 80;
+const FIRST_TAP_MS = 180;
 
 const grab = (node, event) => {
   event.preventDefault();
@@ -167,7 +170,7 @@ function bindClick(node, input, button) {
     if (event.pointerId !== hold?.id) return;
     const dx = event.clientX - hold.x;
     const dy = event.clientY - hold.y;
-    if (!hold.moved && Math.hypot(dx, dy) < 8) return;
+    if (!hold.moved && Math.hypot(dx, dy) < (layoutOf(getSetting('controls')).look ? 3 : 8)) return;
     hold = { ...hold, x: event.clientX, y: event.clientY, moved: true };
     input.dragMouse(dx, dy);
   });
@@ -427,7 +430,28 @@ export function installControls({ root, input, toggleKeyboard }) {
 
   function bindKeyStick(node, { keys, edge }) {
     const hold = holder();
+    const [forward] = keys;
     let from = null;
+    let pushed = [];
+    let running = false;
+    let forwardAt = 0;
+    let lifted = false;
+    let timer = 0;
+    const apply = () => hold(lifted ? pushed.filter((code) => code !== forward) : pushed);
+    /** Lets go of forward and presses it again, often enough for the game to see a double tap. */
+    const tapAgain = (times) => {
+      lifted = true;
+      apply();
+      timer = setTimeout(() => {
+        lifted = false;
+        apply();
+        if (times > 1) timer = setTimeout(tapAgain, TAP_AGAIN_MS, times - 1);
+      }, TAP_AGAIN_MS);
+    };
+    const settle = () => {
+      clearTimeout(timer);
+      lifted = false;
+    };
     const setKnob = (x, y) => {
       node.style.setProperty('--knob-x', x.toFixed(1) + 'px');
       node.style.setProperty('--knob-y', y.toFixed(1) + 'px');
@@ -440,9 +464,21 @@ export function installControls({ root, input, toggleKeyboard }) {
       const pull = distance > radius ? radius / distance : 1;
       setKnob(dx * pull * 0.7, dy * pull * 0.7);
       const next = pushedKeys(keys, dx, dy, radius * 0.24);
-      const running = Boolean(edge && next.length && distance > radius * 1.15);
-      node.classList.toggle('edge', running);
-      if (hold(running ? [...next, edge] : next)) clickHaptic();
+      const atEdge = Boolean(edge && next.length && distance > radius * 1.15);
+      node.classList.toggle('edge', atEdge);
+      if (edge !== 'doubleTap') return hold(atEdge ? [...next, edge] : next);
+      const now = performance.now();
+      if (next.includes(forward) && !pushed.includes(forward)) forwardAt = now;
+      if (!next.includes(forward)) settle();
+      const starts = atEdge && !running && next.includes(forward);
+      running = atEdge && next.includes(forward);
+      pushed = next;
+      if (starts) settle();
+      apply();
+      if (starts) {
+        const down = now - forwardAt;
+        timer = setTimeout(tapAgain, Math.max(0, TAP_AGAIN_MS - down), down < FIRST_TAP_MS ? 1 : 2);
+      }
     };
     track(node, {
       start(event) {
@@ -451,10 +487,14 @@ export function installControls({ root, input, toggleKeyboard }) {
         const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
         const off = Math.hypot(event.clientX - middle.x, event.clientY - middle.y);
         from = off < box.width * 0.22 ? { x: event.clientX, y: event.clientY } : middle;
+        clickHaptic();
         steer(event);
       },
       move: steer,
       end() {
+        settle();
+        pushed = [];
+        running = false;
         hold([]);
         node.classList.remove('edge');
         setKnob(0, 0);
@@ -468,10 +508,13 @@ export function installControls({ root, input, toggleKeyboard }) {
       const box = node.getBoundingClientRect();
       const next = pushedKeys(keys, event.clientX - box.x - box.width / 2, event.clientY - box.y - box.height / 2, box.width * 0.1);
       node.dataset.push = next.map((code) => keys.indexOf(code)).join('');
-      if (hold(next)) clickHaptic();
+      hold(next);
     };
     track(node, {
-      start: point,
+      start(event) {
+        clickHaptic();
+        point(event);
+      },
       move: point,
       end() {
         hold([]);

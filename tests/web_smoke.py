@@ -130,27 +130,27 @@ def main() -> int:
             if not booted:
                 raise RuntimeError("Timed out waiting for minified web app to boot and process /api/status")
 
-            # Exercise toolbar pin toggle and reveal button, plus stage key/pointer/wheel events
+            # Exercise the hide-buttons toggle and reveal button, plus stage key/pointer/wheel events
             ui_ok = cdp.evaluate(
                 """(() => {
-                  const pin = document.getElementById('pinBarButton');
-                  const beforePin = pin.getAttribute('aria-pressed');
-                  pin.click();
-                  const afterPin = pin.getAttribute('aria-pressed');
-                  pin.click();
+                  const hide = document.getElementById('hideControlsButton');
+                  const before = hide.getAttribute('aria-pressed');
+                  hide.click();
+                  const after = hide.getAttribute('aria-pressed');
+                  hide.click();
 
                   const reveal = document.getElementById('revealBar');
                   reveal.click();
                   const toolbarVisible = !document.getElementById('toolbar').classList.contains('collapsed');
 
                   return {
-                    pinToggled: beforePin !== afterPin,
+                    hideToggled: before !== after,
                     toolbarVisible,
                   };
                 })()""",
                 session_id,
             )
-            if not ui_ok or not ui_ok.get("pinToggled") or not ui_ok.get("toolbarVisible"):
+            if not ui_ok or not ui_ok.get("hideToggled") or not ui_ok.get("toolbarVisible"):
                 raise RuntimeError(f"UI interaction check failed: {ui_ok!r}")
 
             # Focus stage and exercise keyboard + IME Process/229 key + pointer + wheel handlers

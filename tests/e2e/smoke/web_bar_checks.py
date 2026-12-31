@@ -39,7 +39,7 @@ def run_bar_checks(cdp: Any, sid: str, wait_until: Any) -> None:
             mouse(event, px, y)
 
     def check_vertical_release():
-        x, y = center("pinBarButton")
+        x, y = center("settingsButton")
         mouse("mousePressed", x, y)
         mouse("mouseMoved", x, y + 80)
         mouse("mouseReleased", x, y + 80)
@@ -76,8 +76,8 @@ def run_bar_checks(cdp: Any, sid: str, wait_until: Any) -> None:
 
     def interrupt_drag(interrupt, expected):
         x, y = evaluate("""(() => {
-          const r = pinBarButton.getBoundingClientRect();
-          pinBarButton.addEventListener('pointerdown', e => window.barPointer = e.pointerId, {once: true});
+          const r = settingsButton.getBoundingClientRect();
+          settingsButton.addEventListener('pointerdown', e => window.barPointer = e.pointerId, {once: true});
           return [r.left + r.width / 2, r.top + r.height / 2];
         })()""")
 
@@ -107,12 +107,12 @@ def run_bar_checks(cdp: Any, sid: str, wait_until: Any) -> None:
           const margin = Math.max(48, Math.round(innerWidth * .08));
           const limit = Math.max(0, Math.floor((innerWidth - toolbar.offsetWidth) / 2 - margin));
           return {bar: center(toolbar), pill: center(revealBar), limit,
-            collapsed: revealBar.classList.contains('visible'), pinned: pinBarButton.ariaPressed,
+            collapsed: revealBar.classList.contains('visible'), settings: panel.open && panel.dataset.kind === 'settings',
             panel: panel.open && panel.getBoundingClientRect().left >= 0 &&
               panel.getBoundingClientRect().right <= innerWidth};
         })()""")
         expected = side * state["limit"] if offset is None else offset
-        if (side and not state["limit"] or state["collapsed"] != collapsed or state["pinned"] != "false"
+        if (side and not state["limit"] or state["collapsed"] != collapsed or state["settings"]
                 or any(abs(state[k] - expected) > 0.01 for k in ("bar", "pill"))):
             raise RuntimeError(f"Expected bar offset {expected}, collapsed={collapsed}, got {state}")
         return state
@@ -130,7 +130,7 @@ def run_bar_checks(cdp: Any, sid: str, wait_until: Any) -> None:
     check(0)
     check_vertical_release()
     check_drag_start()
-    gesture("pinBarButton", -80)
+    gesture("settingsButton", -80)
     check(0)
     evaluate("""(() => {
       const bar = document.getElementById('toolbar');
@@ -138,28 +138,28 @@ def run_bar_checks(cdp: Any, sid: str, wait_until: Any) -> None:
       bar.addEventListener('pointerdown', () => bar.style.removeProperty('width'), {capture: true, once: true});
     })()""")
     check(0)
-    gesture("pinBarButton", 80)
+    gesture("settingsButton", 80)
     check(offset=80)
-    gesture("pinBarButton", -80)
+    gesture("settingsButton", -80)
     check(0)
     interrupt_drag("window.dispatchEvent(new Event('blur'))", 90)
     interrupt_drag("document.getElementById('toolbar').releasePointerCapture(window.barPointer)", 180)
     reload_viewer()
     check(offset=180)
-    gesture("pinBarButton", -180)
+    gesture("settingsButton", -180)
     check(0)
     cdp.call("Emulation.setTouchEmulationEnabled", {"enabled": True}, sid)
     miss_mouse_release()
     gesture("qualityButton", -80, touch=True, cancel=True)
     check(offset=-80)
     cdp.call("Emulation.setTouchEmulationEnabled", {"enabled": False}, sid)
-    gesture("pinBarButton", 900)
+    gesture("settingsButton", 900)
     right = check(1)
     gesture("qualityButton")
     if not check(1)["panel"]:
         raise RuntimeError("Shifted stream panel missing or outside viewport")
     gesture("qualityButton")
-    gesture("pinBarButton", 18 - right["limit"])
+    gesture("settingsButton", 18 - right["limit"])
     check(0)
     gesture("qualityButton", -700)
     check(-1)

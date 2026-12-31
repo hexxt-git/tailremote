@@ -448,7 +448,7 @@ $('settingsSheet').addEventListener('click', (event) => {
 $('openSettings').onclick = () => present($('settingsSheet'));
 
 document.addEventListener('click', (event) => {
-  if (settings.haptics && event.target.closest('button')) navigator.vibrate?.(8);
+  if (settings.haptics && event.target.closest('button')) navigator.vibrate?.(4);
 });
 
 window.__TAURI__.app?.getVersion().then((version) => {

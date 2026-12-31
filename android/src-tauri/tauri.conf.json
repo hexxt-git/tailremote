@@ -11,7 +11,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "TailRemote",
+        "title": "TailRemote Mobile",
         "useHttpsScheme": true,
         "backgroundColor": "#09090b"
       }

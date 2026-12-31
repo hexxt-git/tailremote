@@ -62,8 +62,6 @@ export function installPanels({
   canUseHevc,
   soundOn,
   setSound,
-  getToolbarPinned,
-  setToolbarPinned,
   setTouchMode,
 }) {
   installBarDrag(toolbar, clearHideTimer, scheduleHide, restoreStageFocus);
@@ -580,8 +578,6 @@ export function installPanels({
       canUseHevc,
       soundOn,
       setSound,
-      getToolbarPinned,
-      setToolbarPinned,
       setTouchMode,
       openStream() {
         closePanel();

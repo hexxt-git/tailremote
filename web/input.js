@@ -11,7 +11,7 @@ const buttonBits = [1, 4, 2, 8, 16];
 const clamp = (n) => Math.max(0, Math.min(1, n));
 const LOOK_GAIN = 1.6;
 
-export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboard, send, cancelPending, mode, getHost, getSwapCtrlCmd, onBeforePaste, onRemoteClipboardAction, planEdgeCross, canMoveRelative, pasteTimeoutMs = 10000 }) {
+export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboard, send, cancelPending, mode, getHost, getSwapCtrlCmd, onBeforePaste, onRemoteClipboardAction, planEdgeCross, canMoveRelative, canPressFresh, pasteTimeoutMs = 10000 }) {
   const rawTransmit = send;
   let wireButtons = 0;
   let flushPendingTapRef = null;
@@ -724,6 +724,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     zoom,
     touchViewer,
     touchCursor,
+    freshPress: () => { if (canPressFresh?.()) send({ type: 'freshPress' }); },
     softKeyboard,
     mode: () => (looking ? 'mouse' : mode()),
     isLooking: () => looking,

@@ -55,7 +55,7 @@ def run_touch_click_checks(cdp, sid, touch, mode):
         touch("touchEnd", [])
         check("tap then drag", left * 2)
     # Longer than the wait for a second tap, which would turn a hold into a drag.
-    time.sleep(.35)
+    time.sleep(.42)
 
     for action in ("lift", "drag", "cancel", "cancel drag", "second finger", "blur"):
         touch("touchStart", start)
@@ -85,7 +85,8 @@ def run_touch_click_checks(cdp, sid, touch, mode):
     touch("touchMove", [point(255)])
     touch("touchStart", [point(255), point(310, finger=2)])
     touch("touchEnd", [])
-    check("second finger after swipe", [])
+    # Direct mode scrolls with one finger, like a touchscreen.
+    check("second finger after swipe", [], wheel=mode == "direct")
 
     touch("touchStart", pair)
     time.sleep(1)

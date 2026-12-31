@@ -24,6 +24,7 @@ export const SETTINGS = {
   naturalScroll: ['on', 'off'],
   tapDrag: ['on', 'off'],
   clickHaptics: ['on', 'off'],
+  hapticStrength: ['light', 'medium', 'strong'],
   dockSize: ['normal', 'small', 'large'],
   frameRate: ['auto', '60', '30'],
   codec: ['auto', 'H264', 'H265'],

@@ -229,6 +229,23 @@ final class BinaryInputTests: XCTestCase {
     }
 
     @MainActor
+    func testAFreshPressIsNotPartOfADoubleClick() {
+        var posted: [CGEvent] = []
+        let session = PlatformInputSession(bounds: CGRect(x: 0, y: 0, width: 1000, height: 1000)) { posted.append($0) }
+        func click(seq: UInt32) -> Int64? {
+            session.handleDirect(Self.makeButtonFrame(down: true, button: 0, x: 0x8000, y: 0x8000, seq: seq))
+            let count = posted.last?.getIntegerValueField(.mouseEventClickState)
+            session.handleDirect(Self.makeButtonFrame(down: false, button: 0, x: 0x8000, y: 0x8000, seq: seq + 1))
+            return count
+        }
+        XCTAssertEqual(click(seq: 1), 1)
+        XCTAssertEqual(click(seq: 3), 2)
+        session.handleDirect(Data([0x41]))
+        XCTAssertEqual(click(seq: 5), 1)
+        XCTAssertNil(BinaryInputFrame.decode(Data([0x41, 0])))
+    }
+
+    @MainActor
     func testLookKeepsItsDeltaAtTheEdgeAndWhileAButtonIsHeld() {
         var posted: [CGEvent] = []
         let session = PlatformInputSession(bounds: CGRect(x: 0, y: 0, width: 1000, height: 1000)) { posted.append($0) }
