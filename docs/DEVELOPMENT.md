@@ -34,6 +34,13 @@ The APK lands in `android/src-tauri/gen/android/app/build/outputs/apk/universal/
 
 The icon layers are in `android/icon/`. After changing them run `bash android/tauri.sh icon icon/icon.json` and delete the generated `src-tauri/icons/ios` folder.
 
+### Compatibility between app and server
+An installed app carries its own copy of the viewer, so it meets older and newer servers. `web/compat.js` explains the rules:
+
+- Give every new ability of the server a name in `features` (`HostControllerRoutes.swift`), and check it with `supports(host, name)` before using it.
+- Servers without `features`, such as the original TailRemote, have to keep working.
+- Raise `minClient` or `MIN_HOST_PROTOCOL` only when the other side would really break. The viewer then says which side to update.
+
 ### Windows
 Requires CMake 3.24+ and Visual Studio 2022 Build Tools. See [windows/README.md](../windows/README.md) for full Windows setup and build instructions:
 

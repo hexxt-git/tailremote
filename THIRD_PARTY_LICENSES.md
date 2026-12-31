@@ -17,11 +17,13 @@ The Android app in `android/` also bundles:
 | **rustls, ring** | Apache-2.0, ISC, MIT | https://github.com/rustls/rustls |
 | **webpki-roots** | CDLA-Permissive-2.0 | https://github.com/rustls/webpki-roots |
 | **AndroidX, Material Components** | Apache-2.0 | https://github.com/androidx/androidx |
+| **Google Play services code scanner** (client library) | Android SDK licence, proprietary | https://developers.google.com/ml-kit/vision/barcode-scanning/code-scanner |
 
 `cargo metadata --manifest-path android/src-tauri/Cargo.toml` lists every crate with its licence.
 
 ### Optional Runtime Downloads (Not Bundled)
 
+- **BlackHole** (macOS, GPL-3.0, https://github.com/ExistentialAudio/BlackHole): installed by the user to hear the phone's microphone on the Mac.
 - **Virtual Display Driver** (Windows, MIT, https://github.com/VirtualDrivers/Virtual-Display-Driver): optionally downloaded and installed on demand when the user enables virtual displays.
 
 ---
