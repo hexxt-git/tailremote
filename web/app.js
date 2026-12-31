@@ -1,6 +1,6 @@
 import { api, readStorage, writeStorage } from './api.js';
 import { setAudioOffer } from './codec.js';
-import { neighbourDisplay, resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget } from './display-mode.js';
+import { bumpDisplayModeVersion, neighbourDisplay, normalizeMacVirtualTarget, resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget } from './display-mode.js';
 import { installDisplaySwitcher } from './display-switcher.js';
 import { initLanguage, onLanguageChange, t } from './i18n.js';
 import { createZoom, createDesktopView } from './zoom.js';
@@ -220,7 +220,7 @@ function startViewer() {
     const target = viewerMatchTarget(host?.platform, { virtual: isWin && Boolean(display.isVirtual) });
     const curW = isWin ? (display.pixelWidth || display.width) : display.width;
     const curH = isWin ? (display.pixelHeight || display.height) : display.height;
-    const mismatch = !phoneViewer && (curW !== target.width || curH !== target.height);
+    const mismatch = !phoneViewer && !fitActive() && (curW !== target.width || curH !== target.height);
     $('displayMismatchDot').hidden = !mismatch;
     setLabel('qualityButton', prefs.dataSaver ? t('panel.dataSaver') : t('panel.auto'));
     $('qualityButton').title = t('toolbar.streamTitle');
@@ -443,13 +443,13 @@ function startViewer() {
   async function selectDisplay(next, push, generation = beginSelection(), matchViewer = true) {
     if (!isSelectionCurrent(generation)) return;
     const isMac = host.platform === 'macos';
-    if (next.isVirtual && matchViewer && !phoneViewer) {
+    if (next.isVirtual && matchViewer && (isMac ? fit.browser : !phoneViewer)) {
       const isWin = host.platform === 'windows';
-      const target = viewerMatchTarget(host.platform, { virtual: true });
+      const target = isMac ? fitTarget(next) : viewerMatchTarget(host.platform, { virtual: true });
       const curW = isWin ? (next.pixelWidth || next.width) : next.width;
       const curH = isWin ? (next.pixelHeight || next.height) : next.height;
       const curHiDPI = !isWin && (next.pixelWidth || next.width) > next.width;
-      if (curW !== target.width || curH !== target.height || curHiDPI !== target.hiDPI) {
+      if (target && (curW !== target.width || curH !== target.height || curHiDPI !== target.hiDPI)) {
         try {
           next = await api('/api/displays/' + encodeURIComponent(next.id) + '/mode', 'POST', target);
         } catch {
@@ -594,7 +594,97 @@ function startViewer() {
     refreshSound();
     overlay.resetWeakNetworkDetector();
     overlay.refreshHud();
+    syncFitLayout();
+    scheduleFit();
   }
+
+  // A virtual display can take the shape of this browser. `keyboard` also
+  // shrinks it to the space left above the on-screen keyboard.
+  const fit = {
+    browser: readStorage('localStorage', 'tailremote.fitBrowser') !== '0',
+    keyboard: readStorage('localStorage', 'tailremote.fitKeyboard') === '1',
+  };
+  const keyBar = $('keyBar');
+  const FIT_SETTLE_MS = 450;
+  let fitTimer = 0;
+  let fitBusy = false;
+
+  function fitActive() {
+    return Boolean(fit.browser && display?.isVirtual && host?.platform === 'macos');
+  }
+  const keyboardOpen = () => touchViewer && !keyBar.hidden;
+  const fitsKeyboard = () => fitActive() && fit.keyboard && keyboardOpen();
+
+  function fitTarget(target = display) {
+    if (keyboardOpen() && !fit.keyboard) return null;
+    const width = Math.round(window.innerWidth);
+    const height = Math.round(keyboardOpen()
+      ? keyBar.getBoundingClientRect().top
+      : window.visualViewport?.height || window.innerHeight);
+    if (width < 100 || height < 100) return null;
+    const hiDPI = target?.width > 0 ? target.pixelWidth / target.width >= 1.5 : window.devicePixelRatio >= 1.5;
+    return normalizeMacVirtualTarget({ width, height, hiDPI });
+  }
+
+  function syncFitLayout() {
+    const covered = fitsKeyboard() ? Math.max(0, window.innerHeight - keyBar.getBoundingClientRect().top) : 0;
+    stage.style.bottom = covered ? covered + 'px' : '';
+    if (covered) zoom?.setKeyboardInset?.(0);
+  }
+
+  function scheduleFit(delay = FIT_SETTLE_MS) {
+    clearTimeout(fitTimer);
+    if (fitActive()) fitTimer = setTimeout(runFit, delay);
+  }
+
+  async function runFit() {
+    if (!fitActive() || getCurrent()?.pc?.connectionState !== 'connected') return;
+    if (fitBusy || input?.isPressing()) return scheduleFit();
+    const target = fitTarget();
+    if (!target || (Math.abs(target.width - display.width) <= 8 && Math.abs(target.height - display.height) <= 8)) return;
+    fitBusy = true;
+    const id = display.id;
+    bumpDisplayModeVersion();
+    try {
+      const updated = await api('/api/displays/' + encodeURIComponent(id) + '/mode', 'POST', target);
+      bumpDisplayModeVersion();
+      rememberDisplay(updated);
+      if (display?.id !== id) return;
+      setDisplay(updated);
+      refreshBadges();
+      const cur = getCurrent();
+      const maxSize = resolveOfferMaxSize(touchViewer, display, Boolean(prefs.dataSaver));
+      if (cur?.id && !cur.switching && !sameOfferMaxSize(cur.offerMaxSize, maxSize)) {
+        await switchStream(cur, selectionGeneration);
+      }
+      scheduleFit();
+    } catch (error) {
+      transfer?.showToast(error.message, 5000);
+    } finally {
+      fitBusy = false;
+    }
+  }
+
+  function newVirtualTarget() {
+    return (host?.platform === 'macos' && fit.browser && fitTarget(null)) || viewerMatchTarget(host?.platform, { virtual: true });
+  }
+
+  function setFit(key, enabled) {
+    fit[key] = enabled;
+    writeStorage('localStorage', key === 'browser' ? 'tailremote.fitBrowser' : 'tailremote.fitKeyboard', enabled ? '1' : '0');
+    refreshBadges();
+    syncFitLayout();
+    scheduleFit(0);
+  }
+
+  const onFitChange = () => {
+    syncFitLayout();
+    scheduleFit();
+  };
+  window.addEventListener('resize', onFitChange);
+  window.visualViewport?.addEventListener('resize', onFitChange);
+  document.addEventListener('fullscreenchange', onFitChange);
+  new MutationObserver(onFitChange).observe(keyBar, { attributes: true, attributeFilter: ['hidden'] });
 
   function createDisplayConfigHandler(activeSession) {
     return async () => {
@@ -648,7 +738,10 @@ function startViewer() {
         scheduleHide();
       }
     },
-    onVideoPlaying: syncViewerRefresh,
+    onVideoPlaying: () => {
+      syncViewerRefresh();
+      scheduleFit();
+    },
     onDisplayChange: createDisplayConfigHandler,
     onSessionReady: applyViewerFps,
     getInput: () => input,
@@ -695,7 +788,7 @@ function startViewer() {
     button.disabled = true;
     const generation = beginSelection();
     try {
-      const created = await api('/api/displays', 'POST', viewerMatchTarget(host?.platform, { virtual: true }));
+      const created = await api('/api/displays', 'POST', newVirtualTarget());
       await selectDisplay(created, true, generation);
     } catch (error) {
       if (!isSelectionCurrent(generation)) return;
@@ -783,6 +876,9 @@ function startViewer() {
     onHostUpdate: overlay.receiveHostUpdate,
     showToast: (msg, ms) => transfer.showToast(msg, ms),
     restoreStageFocus,
+    newVirtualTarget,
+    getFit: () => fit,
+    setFit,
   });
   displaySwitcher = installDisplaySwitcher({
     toolbar,
@@ -798,9 +894,13 @@ function startViewer() {
     restoreStageFocus,
     getMoreLabel: () => t('toolbar.displayTitle'),
   });
+  // With the display fitted above the keyboard, nothing is left to scroll clear of it.
+  const keyboardZoom = Object.create(zoom, {
+    setKeyboardInset: { value: (...args) => zoom.setKeyboardInset?.(...(fitsKeyboard() ? [0] : args)) },
+  });
   const { refreshTouchMode } = installMobileUI({
     touchViewer,
-    zoom,
+    zoom: keyboardZoom,
     input,
     getHost,
     getPrefs,

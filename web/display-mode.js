@@ -8,7 +8,7 @@ export function getDisplayModeVersion() {
   return displayModeVersion;
 }
 
-function bumpDisplayModeVersion() {
+export function bumpDisplayModeVersion() {
   displayModeVersion++;
 }
 
@@ -165,7 +165,7 @@ export function sameOfferMaxSize(a, b) {
   return a.maxWidth === b.maxWidth && a.maxHeight === b.maxHeight;
 }
 
-export function displayModeControls(content, id, onChange, initialHost) {
+export function displayModeControls(content, id, onChange, initialHost, isFitted = () => false) {
   const box = document.getElementById('displayMode').content.firstElementChild.cloneNode(true);
   applyDomI18n(box);
   content.append(box);
@@ -234,6 +234,7 @@ export function displayModeControls(content, id, onChange, initialHost) {
       virtual.hidden = display.isVirtual || !fallbackVirtual;
     }
     restore.hidden = !display.canRestore;
+    if (display.isVirtual && isFitted()) match.hidden = restore.hidden = true;
     if (modeActions) modeActions.hidden = match.hidden && restore.hidden;
   }
 

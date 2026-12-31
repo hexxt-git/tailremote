@@ -762,6 +762,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   });
   return {
     releaseAll,
+    isPressing: () => state.buttons !== 0 || crossing,
     sendSas,
     openSoftKeyboard,
     closeSoftKeyboard,

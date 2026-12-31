@@ -1,8 +1,8 @@
 import { installBarDrag } from './mobile-ui.js';
 import { api } from './api.js';
-import { displayModeControls, getDisplayModeVersion, resolveOfferMaxSize, viewerMatchTarget, windowsDisplayModes } from './display-mode.js';
+import { displayModeControls, getDisplayModeVersion, resolveOfferMaxSize, windowsDisplayModes } from './display-mode.js';
 import { localizeError, onLanguageChange, t } from './i18n.js';
-import { el, formatNetworkPath, glyph, renderStreamPanel, segmentedField } from './panel-stream.js';
+import { el, formatNetworkPath, glyph, renderStreamPanel, segmentedField, switchField } from './panel-stream.js';
 
 export { formatNetworkPath };
 
@@ -54,6 +54,9 @@ export function installPanels({
   onHostUpdate,
   showToast,
   restoreStageFocus,
+  newVirtualTarget,
+  getFit,
+  setFit,
 }) {
   installBarDrag(toolbar, clearHideTimer, scheduleHide, restoreStageFocus);
   const content = $('panelContent');
@@ -284,7 +287,7 @@ export function installPanels({
                 }, 1000)
               : null;
           try {
-            const created = await api('/api/displays', 'POST', viewerMatchTarget(hostData.platform, { virtual: true }));
+            const created = await api('/api/displays', 'POST', newVirtualTarget());
             if (!isSelectionCurrent(creationGeneration)) return;
             await selectDisplay(created, true, creationGeneration);
           } catch (error) {
@@ -344,7 +347,7 @@ export function installPanels({
       if (hostData.platform === 'windows') {
         disposeModes = windowsDisplayModes(modeHost, getDisplay(), modeChanged, () => getCurrent()?.id);
       } else {
-        disposeModes = displayModeControls(modeHost, getDisplay().id, modeChanged, hostData);
+        disposeModes = displayModeControls(modeHost, getDisplay().id, modeChanged, hostData, () => getFit().browser);
       }
     };
     syncOpenDisplayPanel = (updated) => {
@@ -377,6 +380,19 @@ export function installPanels({
         );
       }
       if (showModes) {
+        const virtualMac = hostSnapshot.platform === 'macos' && getDisplay()?.isVirtual;
+        if (virtualMac) {
+          let keyboardRow = null;
+          switchField(controlsBox, t('mode.fitBrowser'), getFit().browser, (on) => {
+            setFit('browser', on);
+            if (keyboardRow) keyboardRow.hidden = !on;
+            renderModeControls(getHost());
+          });
+          if (touchViewer) {
+            keyboardRow = switchField(controlsBox, t('mode.fitKeyboard'), getFit().keyboard, (on) => setFit('keyboard', on));
+            keyboardRow.hidden = !getFit().browser;
+          }
+        }
         modeHost = el('div', null, 'modeHost');
         controlsBox.append(modeHost);
         renderModeControls(hostSnapshot);
