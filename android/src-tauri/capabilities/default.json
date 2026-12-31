@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "default",
+  "description": "The bundled launcher. Remote computers' pages get no access to app commands.",
+  "local": true,
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

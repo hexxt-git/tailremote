@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <title>TailRemote</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <svg hidden>
+      <symbol id="gear" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" /></symbol>
+      <symbol id="more" viewBox="0 0 24 24"><path d="M12 5h.01M12 12h.01M12 19h.01" stroke-width="3" /></symbol>
+      <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+      <symbol id="laptop" viewBox="0 0 24 24"><path d="M5 16V6.5A1.5 1.5 0 0 1 6.5 5h11A1.5 1.5 0 0 1 19 6.5V16M2.5 19h19" /></symbol>
+      <symbol id="monitor" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12.5" rx="2" /><path d="M8.5 20.5h7M12 16.5v4" /></symbol>
+      <symbol id="virtual" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12.5" rx="2" stroke-dasharray="3 3.1" /><path d="M8.5 20.5h7M12 16.5v4" /></symbol>
+      <symbol id="power" viewBox="0 0 24 24"><path d="M12 3v8M6.7 6.7a7.5 7.5 0 1 0 10.6 0" /></symbol>
+      <symbol id="connect" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" /></symbol>
+      <symbol id="pencil" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4ZM13.5 6.5l4 4" /></symbol>
+      <symbol id="trash" viewBox="0 0 24 24"><path d="M4 6.5h16M9.5 6.5V5A1.5 1.5 0 0 1 11 3.5h2A1.5 1.5 0 0 1 14.5 5v1.5M6 6.5l.9 12.2A2 2 0 0 0 8.900 20.500h6.200a2 2 0 0 0 2-1.800L18 6.500M10 10.500v6M14 10.500v6" /></symbol>
+      <symbol id="apple" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701" /></symbol>
+      <symbol id="tailscale" viewBox="0 0 24 24">
+        <g fill="currentColor" stroke="none">
+          <circle cx="4" cy="4" r="3" opacity=".3" /><circle cx="12" cy="4" r="3" opacity=".3" /><circle cx="20" cy="4" r="3" opacity=".3" />
+          <circle cx="4" cy="12" r="3" /><circle cx="12" cy="12" r="3" /><circle cx="20" cy="12" r="3" />
+          <circle cx="4" cy="20" r="3" opacity=".3" /><circle cx="12" cy="20" r="3" /><circle cx="20" cy="20" r="3" opacity=".3" />
+        </g>
+      </symbol>
+    </svg>
+
+    <main>
+      <header>
+        <h1>Computers</h1>
+        <button id="openSettings" class="round" type="button" aria-label="Settings"><svg><use href="#gear" /></svg></button>
+      </header>
+
+      <section id="vpn" hidden>
+        <svg><use href="#tailscale" /></svg>
+        <p id="vpnText"></p>
+        <button id="openTailscale" type="button">Open</button>
+      </section>
+
+      <ul id="list"></ul>
+
+      <section id="empty" hidden>
+        <svg><use href="#laptop" /></svg>
+        <h2>Add your first computer</h2>
+        <p>Open TailRemote in your browser, then share that page to this app. You can also type the address yourself.</p>
+      </section>
+    </main>
+
+    <footer>
+      <button id="openAdd" class="primary" type="button"><svg><use href="#plus" /></svg><span>Add computer</span></button>
+    </footer>
+
+    <dialog id="addSheet" aria-labelledby="addTitle">
+      <form id="addForm" method="dialog">
+        <h2 id="addTitle">Add computer</h2>
+        <input id="address" type="text" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-label="Address" aria-describedby="addNote" placeholder="my-mac.tailnet.ts.net" />
+        <p id="addNote" class="note"></p>
+        <button id="addSubmit" class="primary" type="submit">Add</button>
+      </form>
+    </dialog>
+
+    <dialog id="computerSheet" tabindex="-1" aria-labelledby="computerName">
+      <h2 id="computerName"></h2>
+      <p id="computerHost" class="note"></p>
+      <div id="computerActions" class="rows"></div>
+    </dialog>
+
+    <dialog id="renameSheet" aria-labelledby="renameTitle">
+      <form id="renameForm" method="dialog">
+        <h2 id="renameTitle">Rename</h2>
+        <input id="newName" type="text" autocomplete="off" enterkeyhint="done" maxlength="60" aria-label="Name" />
+        <button class="primary" type="submit">Save</button>
+      </form>
+    </dialog>
+
+    <dialog id="settingsSheet" tabindex="-1" aria-labelledby="settingsTitle">
+      <h2 id="settingsTitle">Settings</h2>
+      <div class="rows">
+        <button class="row" type="button" role="switch" data-setting="fullscreen"><span>Full screen<small>Hide the status and navigation bars</small></span><i class="switch"></i></button>
+        <button class="row" type="button" role="switch" data-setting="keepAwake"><span>Keep screen on<small>While connected</small></span><i class="switch"></i></button>
+        <div class="row wraps">
+          <span id="rotationLabel">Rotation<small>While connected</small></span>
+          <div class="segmented" role="group" aria-labelledby="rotationLabel">
+            <button type="button" data-rotation="auto">Auto</button>
+            <button type="button" data-rotation="portrait">Portrait</button>
+            <button type="button" data-rotation="landscape">Landscape</button>
+          </div>
+        </div>
+        <hr />
+        <button class="row" type="button" role="switch" data-setting="openLast"><span>Open last computer<small>When the app starts</small></span><i class="switch"></i></button>
+        <button class="row" type="button" role="switch" data-setting="haptics"><span>Vibrate on tap</span><i class="switch"></i></button>
+        <hr />
+        <div class="row" id="about" hidden><span>TailRemote<small id="version"></small></span></div>
+      </div>
+    </dialog>
+
+    <div id="toast" role="status" hidden><span id="toastText"></span><button id="toastAction" type="button" hidden></button></div>
+  </body>
+</html>

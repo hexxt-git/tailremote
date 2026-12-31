@@ -19,6 +19,21 @@ This builds `TailRemote.app`, installs it to `~/Applications/TailRemote.app`, an
 
 Settings are persisted in `~/Library/Application Support/TailRemote/settings.json`.
 
+### Android app
+Lives in `android/`: a Tauri 2 launcher in `android/ui/`, with the viewer from `web/` packed into the APK. Requires Node, Rust 1.96+, JDK 21 and the Android command line tools with `platform-tools`, `platforms;android-37.0`, `build-tools;36.0.0` and an NDK:
+
+```sh
+rustup target add aarch64-linux-android
+npm --prefix android ci
+bash android/tauri.sh android build --apk --target aarch64 --ci
+```
+
+`tauri.sh` finds Homebrew's Android tools and JDK 21. Set `ANDROID_HOME`, `NDK_HOME` or `JAVA_HOME` to use others.
+
+The APK lands in `android/src-tauri/gen/android/app/build/outputs/apk/universal/release/`. It is signed with the building computer's debug key (`~/.android/debug.keystore`). Android only installs an update signed with the same key, so keep a copy of that file: with another key the app has to be uninstalled first, which deletes its saved computers.
+
+The icon layers are in `android/icon/`. After changing them run `bash android/tauri.sh icon icon/icon.json` and delete the generated `src-tauri/icons/ios` folder.
+
 ### Windows
 Requires CMake 3.24+ and Visual Studio 2022 Build Tools. See [windows/README.md](../windows/README.md) for full Windows setup and build instructions:
 

@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">TailRemote</string>
+    <string name="main_activity_title">TailRemote</string>
+    <string name="back_again">Go back again to leave</string>
+    <string name="downloading">Downloading %1$s</string>
+    <string name="download_failed">Couldn\'t start the download</string>
+</resources>

@@ -8,6 +8,18 @@ TailRemote links against the following third-party open-source library:
 |---|---|---|---|
 | **Mbed TLS** | macOS, Windows | Apache-2.0 OR GPL-2.0-or-later | https://github.com/Mbed-TLS/mbedtls |
 
+The Android app in `android/` also bundles:
+
+| Component | License | Source |
+|---|---|---|
+| **Tauri, wry, tao** | MIT OR Apache-2.0 | https://github.com/tauri-apps/tauri |
+| **reqwest, tokio, hyper, serde** | MIT and/or Apache-2.0 | https://crates.io |
+| **rustls, ring** | Apache-2.0, ISC, MIT | https://github.com/rustls/rustls |
+| **webpki-roots** | CDLA-Permissive-2.0 | https://github.com/rustls/webpki-roots |
+| **AndroidX, Material Components** | Apache-2.0 | https://github.com/androidx/androidx |
+
+`cargo metadata --manifest-path android/src-tauri/Cargo.toml` lists every crate with its licence.
+
 ### Optional Runtime Downloads (Not Bundled)
 
 - **Virtual Display Driver** (Windows, MIT, https://github.com/VirtualDrivers/Virtual-Display-Driver): optionally downloaded and installed on demand when the user enables virtual displays.
