@@ -9,6 +9,7 @@ export const SETTINGS = {
   spacesStick: ['off', 'on'],
   rightClick: ['off', 'on'],
   scrollWheel: ['off', 'on'],
+  talkButton: ['off', 'on'],
   lookSpeed: { min: 0.3, max: 3, step: 0.1, value: 1 },
   keyboard: ['custom', 'system'],
   keyboardStyle: ['flat', 'soft', 'open'],
@@ -31,6 +32,7 @@ export const SETTINGS = {
   toolbarDelay: ['2', '5', '10'],
   sideSpace: ['on', 'off'],
   uploadTo: ['paste', 'downloads', 'desktop'],
+  theme: ['auto', 'light', 'dark'],
 };
 
 /** Values stored by earlier versions, under the name they have now. */

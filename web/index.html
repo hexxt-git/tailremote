@@ -3,10 +3,24 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#09090b" />
     <meta name="apple-itunes-app" content="app-id=6843180609" />
     <title>TailRemote</title>
+    <script>
+      {
+        const light = matchMedia('(prefers-color-scheme: light)');
+        window.__trTheme = () => {
+          let theme = null;
+          try { theme = localStorage.getItem('tailremote.setting.theme'); } catch {}
+          if (theme !== 'light' && theme !== 'dark') theme = window.__trApp?.theme ?? (light.matches ? 'light' : 'dark');
+          document.documentElement.dataset.theme = theme;
+          document.querySelector('meta[name="theme-color"]').content = theme === 'light' ? '#f4f4f5' : '#09090b';
+        };
+        light.addEventListener?.('change', window.__trTheme);
+        window.__trTheme();
+      }
+    </script>
     <link rel="manifest" href="/viewer.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/icon-180.png" />
@@ -30,6 +44,7 @@
     <link rel="modulepreload" href="/input-soft-keyboard.js" />
     <link rel="modulepreload" href="/input-touch.js" />
     <link rel="modulepreload" href="/keyboard-core.js" />
+    <link rel="modulepreload" href="/mic.js" />
     <link rel="modulepreload" href="/mobile-ui.js" />
     <link rel="modulepreload" href="/overlay.js" />
     <link rel="modulepreload" href="/panel-stream.js" />
@@ -233,6 +248,12 @@
             <path d="M10.75 5.75a3.2 3.2 0 0 1 0 4.5M12.75 4a5.7 5.7 0 0 1 0 8" />
           </svg>
           <span class="btnLabel" data-i18n="toolbar.sound">Sound</span>
+        </button>
+        <button id="micButton" class="iconOnly" type="button" aria-pressed="false" hidden aria-label="Microphone" data-i18n-aria="toolbar.mic">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3" />
+            <path class="slash" d="m4 4 16 16" />
+          </svg>
         </button>
         <button id="mouseButton" class="touch-only" data-mode="trackpad" aria-label="Trackpad mode">
           <svg class="icon iconTrackpad" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

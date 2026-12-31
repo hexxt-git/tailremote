@@ -7,7 +7,7 @@ const shell = (action, payload) => invoke('shell', { action, payload });
 const REFRESH_MS = 20000;
 const WAKE_TIMEOUT_MS = 60000;
 const OPEN_LAST_MS = 6000;
-const DEFAULT_SETTINGS = { fullscreen: true, keepAwake: true, openLast: false, haptics: true, rotation: 'auto' };
+const DEFAULT_SETTINGS = { fullscreen: true, keepAwake: true, openLast: false, haptics: true, rotation: 'auto', theme: 'auto' };
 
 const read = (key, fallback) => {
   try {
@@ -26,8 +26,8 @@ let autoOpen = null;
 function save() {
   localStorage.setItem('computers', JSON.stringify(computers));
   localStorage.setItem('settings', JSON.stringify(settings));
-  const { fullscreen, keepAwake, rotation } = settings;
-  return shell('configure', { fullscreen, keepAwake, rotation, origins: computers.map((c) => c.origin) });
+  const { fullscreen, keepAwake, rotation, theme } = settings;
+  return shell('configure', { fullscreen, keepAwake, rotation, theme, origins: computers.map((c) => c.origin) });
 }
 
 function icon(name) {
@@ -435,14 +435,19 @@ function renderSettings() {
   for (const button of document.querySelectorAll('[data-rotation]')) {
     button.setAttribute('aria-pressed', String(settings.rotation === button.dataset.rotation));
   }
+  for (const button of document.querySelectorAll('[data-theme-choice]')) {
+    button.setAttribute('aria-pressed', String(settings.theme === button.dataset.themeChoice));
+  }
 }
 $('settingsSheet').addEventListener('click', (event) => {
-  const button = event.target.closest('[data-setting], [data-rotation]');
+  const button = event.target.closest('[data-setting], [data-rotation], [data-theme-choice]');
   if (!button) return;
-  const { setting, rotation } = button.dataset;
+  const { setting, rotation, themeChoice } = button.dataset;
   if (setting) settings[setting] = !settings[setting];
-  else settings.rotation = rotation;
+  else if (rotation) settings.rotation = rotation;
+  else settings.theme = themeChoice;
   save();
+  window.applyTheme();
   renderSettings();
 });
 $('openSettings').onclick = () => present($('settingsSheet'));

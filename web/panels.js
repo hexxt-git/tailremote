@@ -62,6 +62,7 @@ export function installPanels({
   canUseHevc,
   soundOn,
   setSound,
+  mic,
   setTouchMode,
 }) {
   installBarDrag(toolbar, clearHideTimer, scheduleHide, restoreStageFocus);
@@ -578,6 +579,7 @@ export function installPanels({
       canUseHevc,
       soundOn,
       setSound,
+      mic,
       setTouchMode,
       openStream() {
         closePanel();

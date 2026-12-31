@@ -276,13 +276,16 @@ export const EXTRAS = {
   spacesStick: { side: 'left', sizes: [52], control: { type: 'spaces' }, like: ['spaces', 'space'], mac: true },
   rightClick: { side: 'right', sizes: [52], control: click(2), like: ['click2'] },
   scrollWheel: { side: 'right', sizes: [[34, 150], [34, 110], [34, 76]], control: { type: 'wheel' }, like: ['wheel', 'scrollStick'] },
+  talkButton: { side: 'left', sizes: [52, 44], control: { type: 'talk' }, like: ['talk'] },
 };
+/** Above the keyboard button of the page's own mouse. */
+const PAGE_TALK = ['center', 135, 72, 46, EXTRAS.talkButton.control];
 
 /** Whether an extra adds something: the page's own mouse and some layouts already have it. */
 export function takesExtra(id, name) {
   const { page, controls = [] } = layoutOf(id);
   const { like } = EXTRAS[name];
-  if (page) return name === 'spacesStick';
+  if (page) return ['spacesStick', 'talkButton'].includes(name);
   return !controls.some(([, , , , { type, button }]) => like.includes(type) || like.includes(type + button));
 }
 
@@ -328,7 +331,7 @@ function findSpot({ side, sizes, control }, taken) {
 /** A layout's controls with the wanted extras fitted in. */
 export function controlsOf(id, extras = []) {
   const controls = [...layoutOf(id).controls ?? []];
-  if (layoutOf(id).page) return controls;
+  if (layoutOf(id).page) return extras.includes('talkButton') ? [PAGE_TALK] : [];
   for (const name of Object.keys(EXTRAS)) {
     if (!extras.includes(name) || !takesExtra(id, name)) continue;
     const spot = findSpot(EXTRAS[name], controls);

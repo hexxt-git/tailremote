@@ -278,6 +278,7 @@ const ART = {
   louder: svg('<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16.500 12h5M19 9.500v5"/>'),
   quieter: svg('<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16.500 12h5"/>'),
   full: svg('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'),
+  talk: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/>'),
   mouse: '<svg viewBox="0 0 180 92" aria-hidden="true"><path class="padShape" d="M1 92V76A75 75 0 0 1 76 1h28a75 75 0 0 1 75 75v16"/><path class="padShape" d="M76 13C38 14 13 40 11 74q0 8 8 8h49q8 0 8-8zM104 13c38 1 63 27 65 61q0 8-8 8h-49q-8 0-8-8z"/><rect x="82" y="16" width="16" height="58" rx="8"/><path d="M87 32h6M87 39h6M87 46h6M87 53h6"/></svg>',
 };
 const KEYBOARD_ART = svg('<path d="M11.500 23.300a6.500 6.500 0 0 0 6.500 6.500h10a6.500 6.500 0 0 0 6.500-6.500" stroke-width="1.250" opacity=".6"/><rect x="11.500" y="10.500" width="23" height="25" rx="6.500" fill="#fff" fill-opacity=".16"/><path d="m19.400 25 3.600-9 3.600 9M20.600 22h4.800"/>', 46);
@@ -357,7 +358,7 @@ export function previewLayout(id) {
 }
 
 /** Runs the chosen layout. The mouse sets are part of the page itself, so they draw nothing here. */
-export function installControls({ root, input, toggleKeyboard }) {
+export function installControls({ root, input, toggleKeyboard, mic }) {
   const held = new Map();
   let hidden = false;
   const press = (code) => {
@@ -523,6 +524,22 @@ export function installControls({ root, input, toggleKeyboard }) {
     });
   }
 
+  /** Talks while held. With the microphone already on, letting go leaves it on. */
+  function bindTalk(node) {
+    let wasOn = false;
+    track(node, {
+      start() {
+        clickHaptic();
+        wasOn = mic.isOn;
+        mic.set(true);
+      },
+      end() {
+        if (!wasOn) mic.set(false, { keepOpen: true });
+      },
+    });
+    node.addEventListener('click', (event) => { if (!event.detail) mic.set(!mic.isOn); });
+  }
+
   const onTap = (node, run) => {
     node.addEventListener('pointerdown', (event) => event.preventDefault());
     node.onclick = (event) => {
@@ -537,6 +554,7 @@ export function installControls({ root, input, toggleKeyboard }) {
     keyPad: bindKeyPad,
     click: (node, { button }) => bindClick(node, input, button),
     wheel: (node) => bindWheel(node, input),
+    talk: bindTalk,
     spaces: (node) => bindSpaces(node, input),
     space: (node, { direction }) => onTap(node, () => spacesAction(input, direction)),
     combo: (node, { code }) => onTap(node, () => {
@@ -599,16 +617,17 @@ export function installControls({ root, input, toggleKeyboard }) {
   return {
     releaseAll,
     /** `direct`: taps already hit their target, so nothing that moves or clicks a pointer is needed. */
-    update({ hidden: hide, direct, keyboardOpen, mac }) {
+    update({ hidden: hide, direct, keyboardOpen, mac, canTalk }) {
       const { page, game, look } = layoutOf(getSetting('controls'));
       if (hide && !hidden) releaseAll();
       hidden = hide;
-      root.hidden = Boolean(page);
+      root.hidden = Boolean(page) && !root.childElementCount;
       root.classList.toggle('ctlOff', hide);
       root.inert = hide;
       root.classList.toggle('direct', direct && !game);
       root.classList.toggle('typing', keyboardOpen);
       root.classList.toggle('notMac', !mac);
+      root.classList.toggle('noTalk', !canTalk);
       input.setLook(Boolean(look) && !hide);
       fit();
     },

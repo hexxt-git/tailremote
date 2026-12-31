@@ -8,6 +8,7 @@ import { initLanguage, onLanguageChange, t } from './i18n.js';
 import { createZoom, createDesktopView } from './zoom.js';
 import { installInput } from './input.js';
 import { installTransfer } from './transfer.js';
+import { createMicrophone, hearsMicrophone } from './mic.js';
 import { installMobileUI } from './mobile-ui.js';
 import { installPanels } from './panels.js';
 import { $, initOverlay } from './overlay.js';
@@ -282,7 +283,8 @@ function startViewer() {
     try {
       if (!activeSession.audio) {
         sound.disabled = true;
-        activeSession.pc.addTransceiver('audio', { direction: 'recvonly' });
+        if (activeSession.audioLine) activeSession.audioLine.direction = 'sendrecv';
+        else activeSession.audioLine = activeSession.pc.addTransceiver('audio', { direction: 'recvonly' });
         await setAudioOffer(activeSession.pc);
         const answer = await api('/api/sessions/' + encodeURIComponent(activeSession.id) + '/audio', 'POST', {
           sdp: activeSession.pc.localDescription.sdp,
@@ -306,6 +308,30 @@ function startViewer() {
       restoreStageFocus(sound);
     }
   }
+
+  let explainedMic = false;
+  const mic = createMicrophone({
+    onChange: refreshMic,
+    onError: (reason) => transfer.showToast(t('mic.' + reason), 5000),
+  });
+  function refreshMic() {
+    const button = $('micButton');
+    button.hidden = !(hearsMicrophone(host) && host.microphone === 'ready');
+    button.setAttribute('aria-pressed', String(mic.isOn));
+    button.title = t(mic.isOn ? 'toolbar.micOff' : 'toolbar.micOn');
+    panels?.syncSettings();
+  }
+  $('micButton').onclick = () => {
+    clickHaptic();
+    mic.set(!mic.isOn);
+    if (!mic.isOn) transfer.showToast(t('mic.off'), 1500);
+    else if (!explainedMic) {
+      explainedMic = true;
+      transfer.showToast(t('mic.on'), 5000);
+    }
+    restoreStageFocus($('micButton'));
+  };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) mic.set(false); });
 
   // Hide the toolbar fullscreen toggle in macOS standalone --app= windows; keep it on Windows.
   const isMacClient = /Mac/i.test(navigator.platform || navigator.userAgent) && !/iPhone|iPad|iPod/i.test(navigator.userAgent);
@@ -405,6 +431,7 @@ function startViewer() {
       overlay.receiveHostUpdate(host.update);
       if (overlay.hostUpdating) return;
       $('fillButton').hidden = !supports(host, 'windowFill');
+      refreshMic();
       const outdated = outdatedSide(host);
       if (outdated) {
         const message = outdated === 'host' ? 'conn.hostOutdated' : window.__trApp ? 'conn.appOutdated' : 'conn.pageOutdated';
@@ -778,6 +805,14 @@ function startViewer() {
     getInput: () => input,
     getTransfer: () => transfer,
     getOverlay: () => overlay,
+    mic,
+    onMicrophoneStatus(status) {
+      if (!host) return;
+      host.microphone = status;
+      if (status !== 'ready') mic.set(false);
+      refreshMic();
+      refreshTouchMode();
+    },
   });
   overlay = initOverlay({
     getHost,
@@ -981,6 +1016,7 @@ function startViewer() {
     canUseHevc,
     soundOn,
     setSound,
+    mic,
     setTouchMode: (mode) => {
       input.flushPendingTap?.();
       prefs.touch = mode;
@@ -1007,6 +1043,7 @@ function startViewer() {
     setKeyboardInset: { value: (...args) => zoom.setKeyboardInset?.(...(fitsKeyboard() ? [0] : args)) },
   });
   const { refreshTouchMode, closeKeyboard, releaseKeys, toggleControls } = installMobileUI({
+    mic,
     attach: () => $('attachInput').click(),
     showToast: (message, ms) => transfer.showToast(message, ms),
     touchViewer,
@@ -1019,6 +1056,7 @@ function startViewer() {
     restoreStageFocus,
   });
 
+  onSetting('theme', () => window.__trTheme());
   window.addEventListener('popstate', load);
   window.addEventListener('pagehide', () => {
     beginSelection();

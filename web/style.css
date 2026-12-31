@@ -13,7 +13,17 @@
   --green: #34d399;
   --amber: #fbbf24;
   --red: #f87171;
-  /* Controls that sit on the remote picture. */
+  --scrim: rgba(9, 9, 11, 0.88);
+  --hint: #71717a;
+  --selected: #3f3f46;
+  --hover: rgba(255, 255, 255, 0.05);
+  --board: #09090b;
+  --key-letter: #27272a;
+  --key-raised: #3f3f46;
+  --key-mod: #18181b;
+  --key-soft-mod: #27272a;
+  --key-down: #71717a;
+  /* Panels that sit on the remote picture. */
   --float: rgba(24, 24, 27, 0.88);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --safe-top: env(safe-area-inset-top, 0px);
@@ -23,6 +33,33 @@
   font:16px/1.4 system-ui, Roboto, sans-serif;
   color: var(--ink);
   background: var(--bg);
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f4f4f5;
+  --surface: #ffffff;
+  --raised: #e8e8eb;
+  --ink: #18181b;
+  --faint: #5f5f68;
+  --line: rgba(9, 9, 11, 0.1);
+  --line-strong: #cfcfd5;
+  --accent: #2563eb;
+  --accent-soft: rgba(37, 99, 235, 0.14);
+  --accent-ink: #1d4ed8;
+  --green: #047857;
+  --amber: #b45309;
+  --red: #dc2626;
+  --scrim: rgba(244, 244, 245, 0.94);
+  --hint: #74747d;
+  --selected: #ffffff;
+  --hover: rgba(9, 9, 11, 0.04);
+  --board: #e2e2e7;
+  --key-letter: #ffffff;
+  --key-raised: #ffffff;
+  --key-mod: #cbcbd2;
+  --key-soft-mod: #cbcbd2;
+  --key-down: #52525b;
+  --float: rgba(255, 255, 255, 0.92);
 }
 * {
   box-sizing: border-box;
@@ -114,7 +151,6 @@ p {
 body.view-mode {
   background: var(--bg);
   color: var(--ink);
-  color-scheme: dark;
   overflow: hidden;
   touch-action: none;
 }
@@ -122,6 +158,10 @@ body.view-mode {
   position: fixed;
   inset: 0;
   touch-action: none;
+}
+/* Around the picture it stays dark in both themes. */
+#viewer:has(#connection[hidden]) {
+  background: #09090b;
 }
 #stage {
   overflow: hidden;
@@ -167,7 +207,7 @@ body.view-mode {
   padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
     max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   overflow-y: auto;
-  background: rgba(9, 9, 11, 0.88);
+  background: var(--scrim);
   touch-action: none;
   transition: opacity 0.32s, display 0.32s allow-discrete;
 }
@@ -320,7 +360,7 @@ body.view-mode {
   border-radius: 16px;
 }
 #unlockInput::placeholder {
-  color: #71717a;
+  color: var(--hint);
 }
 :is(.authCode input, #unlockInput):focus {
   border-color: var(--accent);
@@ -622,11 +662,16 @@ dialog .updatePrimary:active:not(:disabled) {
   background: #2563eb;
 }
 #hideControlsButton[aria-pressed='false'] .slash,
+#micButton[aria-pressed='true'] .slash,
 #mouseButton[data-mode='trackpad'] .iconTouch,
 #mouseButton[data-mode='touch'] .iconTrackpad {
   display: none;
 }
-#toolbar #hideControlsButton[aria-pressed='true'] {
+#toolbar #micButton[aria-pressed='false'] {
+  background: transparent;
+  color: var(--faint);
+}
+#toolbar :is(#hideControlsButton, #micButton)[aria-pressed='true'] {
   background: var(--accent-soft);
   color: var(--accent-ink);
 }
@@ -1391,7 +1436,6 @@ dialog {
   transform: translateX(-50%);
   margin: 0;
   color: var(--ink);
-  color-scheme: dark;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 20px;
@@ -1499,7 +1543,7 @@ dialog[open] {
   background: var(--line-strong);
 }
 @media (hover: hover) {
-  .displayRow:not(.active):hover { background: rgba(255, 255, 255, 0.05); }
+  .displayRow:not(.active):hover { background: var(--hover); }
   .rowIconBtn:hover { color: var(--ink) !important; }
   .rowIconBtn.danger:hover { color: var(--red) !important; }
 }
@@ -1544,7 +1588,7 @@ dialog[open] {
   color: var(--faint);
 }
 .segmented button[aria-pressed='true'] {
-  background: var(--line-strong);
+  background: var(--selected);
   color: var(--ink);
 }
 .field {

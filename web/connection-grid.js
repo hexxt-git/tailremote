@@ -5,10 +5,12 @@ const FRAME_MS = 1000 / 30;
 const EASE_PER_SECOND = 9;
 const MID_X = (COLS - 1) / 2;
 const MID_Y = (ROWS - 1) / 2;
-const OFF = [39, 39, 42];
-const ACCENT = [59, 130, 246];
-const LIGHT = [147, 197, 253];
 const GREY = [113, 113, 122];
+/** Dots at rest, lit, and at their brightest. */
+const COLOURS = {
+  dark: [[39, 39, 42], [59, 130, 246], [147, 197, 253]],
+  light: [[214, 214, 220], [59, 130, 246], [29, 78, 216]],
+};
 const STILL = new Set(['play', 'failed', 'done']);
 
 const clamp = (value) => Math.min(1, Math.max(0, value));
@@ -136,11 +138,12 @@ export function createConnectionGrid(canvas) {
     }
     canvas.style.width = canvas.width / devicePixelRatio + 'px';
     context.clearRect(0, 0, canvas.width, canvas.height);
-    const lit = mix(ACCENT, GREY, grey);
-    const peak = mix(LIGHT, lit, Math.max(grey, joined));
+    const [off, accent, brightest] = COLOURS[document.documentElement.dataset.theme] ?? COLOURS.dark;
+    const lit = mix(accent, GREY, grey);
+    const peak = mix(brightest, lit, Math.max(grey, joined));
     for (let i = 0; i < levels.length; i++) {
       const level = levels[i];
-      const color = level < 0.75 ? mix(OFF, lit, level / 0.75) : mix(lit, peak, (level - 0.75) * 2);
+      const color = level < 0.75 ? mix(off, lit, level / 0.75) : mix(lit, peak, (level - 0.75) * 2);
       const size = cell * (0.24 + 0.58 * level + 0.18 * level * joined);
       const inset = (cell - size) / 2;
       context.fillStyle = `rgb(${color.map(Math.round)})`;

@@ -10,7 +10,8 @@ const EVERY_MIX = Array.from({ length: 2 ** NAMES.length }, (_, bits) => NAMES.f
 
 test('every layout has room for every extra it does not already have', () => {
   for (const id of LAYOUT_IDS) {
-    const wanted = layoutOf(id).page ? [] : NAMES.filter((name) => takesExtra(id, name));
+    // The page draws its own Spaces stick.
+    const wanted = layoutOf(id).page ? ['talkButton'] : NAMES.filter((name) => takesExtra(id, name));
     assert.equal(controlsOf(id, NAMES).length, (layoutOf(id).controls ?? []).length + wanted.length, id);
   }
   assert.ok(takesExtra('desktop.mouse', 'spacesStick') && !takesExtra('desktop.mouse', 'rightClick'));

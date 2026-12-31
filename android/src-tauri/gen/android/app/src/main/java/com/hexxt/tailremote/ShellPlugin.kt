@@ -30,6 +30,7 @@ class ShellConfig {
   var fullscreen: Boolean = true
   var keepAwake: Boolean = true
   var rotation: String = "auto"
+  var theme: String = "auto"
   var origins: List<String> = emptyList()
 }
 

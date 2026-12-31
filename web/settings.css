@@ -1,15 +1,14 @@
-#toolbar :is(#settingsButton, #attachButton, #fillButton, #hideControlsButton) {
+#toolbar :is(#settingsButton, #attachButton, #fillButton, #hideControlsButton, #micButton) {
   width: 30px;
   padding: 0;
   justify-content: center;
 }
 
 #panel[data-kind='settings'] {
-  --line: rgba(255, 255, 255, 0.09);
-  --card: #18181b;
+  --card: var(--surface);
   width: min(440px, calc(100% - 24px));
   padding: 0;
-  background: #09090b;
+  background: var(--bg);
   overscroll-behavior: contain;
 }
 #panel[data-kind='settings']::backdrop {
@@ -23,7 +22,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 8px 8px 8px 20px;
-  background: #09090b;
+  background: var(--bg);
 }
 .setHeader h2 {
   margin: 0;
@@ -88,7 +87,7 @@
   border-top: 1px solid var(--line);
 }
 #panel button.setRow:active:not(:disabled) {
-  background: #202024;
+  background: var(--hover);
 }
 #panel button.setRow:focus-visible {
   outline-offset: -2px;
@@ -119,7 +118,7 @@
   width: 46px;
   height: 28px;
   border-radius: 14px;
-  background: #3f3f46;
+  background: var(--line-strong);
   transition: background-color 0.16s ease;
 }
 .setRow > .switch::after {
@@ -127,7 +126,7 @@
   height: 22px;
 }
 .setRow[aria-checked='true'] > .switch {
-  background: #3b82f6;
+  background: var(--accent);
 }
 .setRow[aria-checked='true'] > .switch::after {
   transform: translateX(18px);
@@ -136,7 +135,7 @@
   border: 0;
   padding: 3px;
   border-radius: 12px;
-  background: #27272a;
+  background: var(--raised);
 }
 #panel .setRow .segmented button {
   min-width: 48px;
@@ -150,7 +149,7 @@
   opacity: 1;
 }
 #panel .setRow .segmented button[aria-pressed='true'] {
-  background: #3f3f46;
+  background: var(--selected);
   color: var(--ink);
 }
 #panel .setRow select {
@@ -158,7 +157,7 @@
   min-height: 44px;
   border: 0;
   border-radius: 12px;
-  background-color: #27272a;
+  background-color: var(--raised);
   font-size: 14px;
   opacity: 1;
 }
@@ -182,18 +181,18 @@
   height: 4px;
   border-radius: 2px;
   background:
-    linear-gradient(#3b82f6, #3b82f6) 0 / calc(11px + (100% - 22px) * var(--at)) 100% no-repeat,
-    #3f3f46;
+    linear-gradient(var(--accent), var(--accent)) 0 / calc(11px + (100% - 22px) * var(--at)) 100% no-repeat,
+    var(--line-strong);
 }
 .setRange input::-moz-range-track {
   height: 4px;
   border-radius: 2px;
-  background: #3f3f46;
+  background: var(--line-strong);
 }
 .setRange input::-moz-range-progress {
   height: 4px;
   border-radius: 2px;
-  background: #3b82f6;
+  background: var(--accent);
 }
 .setRange input::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -202,6 +201,7 @@
   margin-top: -9px;
   border-radius: 50%;
   background: #fff;
+  box-shadow: 0 0 0 1px var(--line), 0 1px 3px rgba(0, 0, 0, 0.25);
 }
 .setRange input::-moz-range-thumb {
   width: 22px;
@@ -218,9 +218,19 @@
 }
 
 @media (any-pointer: coarse), (max-width: 720px) {
-  #toolbar :is(#settingsButton, #attachButton, #fillButton, #hideControlsButton) {
+  #toolbar :is(#settingsButton, #attachButton, #fillButton, #hideControlsButton, #micButton) {
     width: 40px;
     min-width: 40px;
+  }
+}
+@media (max-width: 400px) {
+  #toolbar {
+    padding-inline: 4px;
+  }
+  #toolbar button:is(button) {
+    width: calc((100vw - 34px) / 9);
+    min-width: 0;
+    padding: 0;
   }
 }
 @media (max-width: 720px), (any-pointer: coarse) and (max-height: 520px) {
@@ -307,7 +317,7 @@
   box-shadow: inset 0 0 0 1px transparent;
 }
 #panel .setCardButton[aria-pressed='true'] {
-  box-shadow: inset 0 0 0 2px #3b82f6;
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 .setCardText {
   padding-inline: 4px;
@@ -332,7 +342,7 @@
   gap: 6px;
   padding: 6px 6px 8px;
   border-radius: 12px;
-  background: #09090b;
+  background: var(--bg);
   font-size: 13px;
   text-align: center;
 }

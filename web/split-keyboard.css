@@ -16,7 +16,7 @@ body.kb-narrow :is(#mouseDock, #dockSpaces) {
   position: fixed;
   right: 0;
   bottom: 0;
-  background: var(--bg);
+  background: var(--board);
   color: var(--ink);
   touch-action: none;
   user-select: none;
@@ -73,7 +73,8 @@ body.kb-narrow :is(#mouseDock, #dockSpaces) {
   color: var(--faint);
 }
 .kbKey.touched {
-  background: #71717a;
+  background: var(--key-down);
+  color: #fff;
 }
 .kbPop {
   position: absolute;
@@ -81,7 +82,7 @@ body.kb-narrow :is(#mouseDock, #dockSpaces) {
   display: grid;
   place-items: center;
   border-radius: 12px;
-  background: #71717a;
+  background: var(--key-down);
   color: #fff;
   font-size: 28px;
   pointer-events: none;
@@ -94,20 +95,20 @@ body.kb-narrow :is(#mouseDock, #dockSpaces) {
 }
 
 [data-look='soft'] .kbKey {
-  --key: #3f3f46;
+  --key: var(--key-raised);
   border-radius: 12px;
 }
 [data-look='soft'] .keyMod {
-  --key: var(--raised);
+  --key: var(--key-soft-mod);
 }
 [data-look='flat'] .kbKey {
-  --key: var(--raised);
+  --key: var(--key-letter);
 }
 [data-look='flat'] :is(.keyMod, .keyFn) {
-  --key: var(--surface);
+  --key: var(--key-mod);
 }
 [data-look='open'] .keyMod {
-  --key: var(--surface);
+  --key: var(--key-mod);
 }
 :is([data-look='soft'], [data-look='open']) .keyFn {
   --key: transparent;
@@ -115,7 +116,7 @@ body.kb-narrow :is(#mouseDock, #dockSpaces) {
 }
 
 #splitKeyboard .kbKey.down {
-  background: #71717a;
+  background: var(--key-down);
   color: #fff;
 }
 #splitKeyboard .kbKey.on {
@@ -153,7 +154,7 @@ body.kb-narrow :is(#mouseDock, #dockSpaces) {
   width: 4px;
   height: 44px;
   border-radius: 2px;
-  background: #71717a;
+  background: var(--hint);
 }
 .kbDivider.held::after {
   background: var(--accent);

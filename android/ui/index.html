@@ -3,8 +3,9 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="dark light" />
     <title>TailRemote Mobile</title>
+    <script src="theme.js"></script>
     <link rel="stylesheet" href="style.css" />
     <script type="module" src="app.js"></script>
   </head>
@@ -97,6 +98,14 @@
             <button type="button" data-rotation="auto">Auto</button>
             <button type="button" data-rotation="portrait">Portrait</button>
             <button type="button" data-rotation="landscape">Landscape</button>
+          </div>
+        </div>
+        <div class="row wraps">
+          <span id="themeLabel">Theme</span>
+          <div class="segmented" role="group" aria-labelledby="themeLabel">
+            <button type="button" data-theme-choice="auto">Auto</button>
+            <button type="button" data-theme-choice="light">Light</button>
+            <button type="button" data-theme-choice="dark">Dark</button>
           </div>
         </div>
         <hr />

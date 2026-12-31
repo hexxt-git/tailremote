@@ -3,6 +3,7 @@ import { canBuzz, clickHaptic, keyHaptic } from './haptics.js';
 import { t } from './i18n.js';
 import { canSwapCtrlCmd } from './input.js';
 import { layoutOf, takesExtra } from './layouts.js';
+import { hearsMicrophone } from './mic.js';
 import { el, glyph } from './panel-stream.js';
 import { SETTINGS, getSetting, setSetting } from './settings.js';
 import { previewKeyboard } from './split-keyboard.js';
@@ -204,11 +205,26 @@ function describeSections(ctx) {
         write: ctx.setSound,
         state: () => (ctx.getCurrent()?.id ? '' : t('settings.needConnection')),
       },
+      {
+        id: 'microphone',
+        kind: 'switch',
+        hint: true,
+        initial: false,
+        read: () => ctx.mic.isOn,
+        write: (on) => ctx.mic.set(on),
+        state() {
+          if (!hearsMicrophone(host())) return null;
+          if (host().microphone === 'needsDriver') return t('mic.needsDriver');
+          return ctx.getCurrent()?.id ? '' : t('settings.needConnection');
+        },
+      },
+      onOff('talkButton', { hint: true, state: () => (hearsMicrophone(host()) ? extra('talkButton') : null) }),
     ]],
     ['files', [
       stored('uploadTo', { kind: 'select' }),
     ]],
-    ['toolbar', [
+    ['look', [
+      stored('theme'),
       stored('toolbarDelay', {
         optionLabel: (seconds) => t('settings.seconds', { n: seconds }),
       }),

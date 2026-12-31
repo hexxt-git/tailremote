@@ -24,6 +24,7 @@ class ViewerClient(
   private val inner: WebViewClient,
   private val context: Context,
   private val isKnown: (Uri) -> Boolean,
+  private val theme: () -> String,
   private val onPage: (viewer: Boolean) -> Unit,
   private val onLive: (Boolean) -> Unit,
   private val onRendererGone: () -> Unit
@@ -67,7 +68,8 @@ class ViewerClient(
   }
 
   private fun withAppFlags(html: ByteArray): ByteArray {
-    val flags = "<script>window.__trApp={home:'$LAUNCHER_URL',clipboard:true,haptics:true};window.__TAILREMOTE_I18N_BASE__='/i18n'</script>"
+    val chosen = theme().takeIf { it == "light" || it == "dark" }?.let { ",theme:'$it'" }.orEmpty()
+    val flags = "<script>window.__trApp={home:'$LAUNCHER_URL',clipboard:true,haptics:true$chosen};window.__TAILREMOTE_I18N_BASE__='/i18n'</script>"
     return html.decodeToString().replaceFirst("<script", "$flags<script").encodeToByteArray()
   }
 

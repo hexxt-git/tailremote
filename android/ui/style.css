@@ -3,6 +3,10 @@
   --bg: #09090b;
   --surface: #18181b;
   --raised: #27272a;
+  --pressed: #202024;
+  --selected: #3f3f46;
+  --off: #3f3f46;
+  --hint: #71717a;
   --ink: #f4f4f5;
   --faint: #a1a1aa;
   --line: rgba(255, 255, 255, 0.09);
@@ -14,6 +18,22 @@
   color: var(--ink);
   background: var(--bg);
 }
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f4f4f5;
+  --surface: #ffffff;
+  --raised: #e8e8eb;
+  --pressed: #ececef;
+  --selected: #ffffff;
+  --off: #cfcfd5;
+  --hint: #74747d;
+  --ink: #18181b;
+  --faint: #5f5f68;
+  --line: rgba(9, 9, 11, 0.1);
+  --accent: #2563eb;
+  --green: #059669;
+  --red: #dc2626;
+}
 * {
   box-sizing: border-box;
   margin: 0;
@@ -24,6 +44,7 @@
 }
 body {
   height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -176,7 +197,7 @@ body.has-computers footer .primary:active {
   transition: background-color 0.15s, transform 0.2s var(--ease);
 }
 .computer:has(.open:active) {
-  background: #202024;
+  background: var(--pressed);
   transform: scale(0.985);
 }
 .open {
@@ -207,7 +228,7 @@ body.has-computers footer .primary:active {
   height: 15px;
   border: 3px solid var(--surface);
   border-radius: 50%;
-  background: #52525b;
+  background: var(--hint);
 }
 [data-state='online'] .tile::after {
   background: var(--green);
@@ -269,7 +290,7 @@ dialog {
   inset: auto 0 0;
   width: 100%;
   max-width: 560px;
-  max-height: calc(100dvh - 24px);
+  max-height: calc(100dvh - 24px - env(safe-area-inset-top));
   margin: 0 auto;
   padding: 24px 16px max(16px, env(safe-area-inset-bottom));
   border: 0;
@@ -329,7 +350,7 @@ input:focus {
   outline: none;
 }
 input::placeholder {
-  color: #71717a;
+  color: var(--hint);
 }
 form .note {
   min-height: 1.4em;
@@ -382,7 +403,7 @@ button.row:active {
   width: 50px;
   height: 30px;
   border-radius: 15px;
-  background: #3f3f46;
+  background: var(--off);
   transition: background-color 0.18s;
 }
 .switch::after {
@@ -427,7 +448,7 @@ button.row:active {
   color: var(--faint);
 }
 .segmented button[aria-pressed='true'] {
-  background: #3f3f46;
+  background: var(--selected);
   color: var(--ink);
 }
 
@@ -443,6 +464,7 @@ button.row:active {
   padding: 6px 8px 6px 18px;
   border-radius: 16px;
   background: #3f3f46;
+  color: #fff;
   font-size: 15px;
   animation: rise 0.25s var(--ease);
 }

@@ -16,6 +16,7 @@
 }
 #controls.typing .ctl-keyboard,
 #controls.direct .needsPointer,
+#controls.noTalk .ctl-talk,
 #controls.notMac :is(.ctl-space, .ctl-spaces) {
   display: none;
 }
@@ -25,7 +26,7 @@
 }
 
 /* With a real mouse in hand only the keyboard button is worth its space. Touching the picture brings the rest back. */
-body.real-mouse :is(#mouseDock, #dockSpaces, #controls .ctl:not(.ctl-keyboard)) {
+body.real-mouse :is(#mouseDock, #dockSpaces, #controls .ctl:not(.ctl-keyboard, .ctl-talk)) {
   display: none;
 }
 

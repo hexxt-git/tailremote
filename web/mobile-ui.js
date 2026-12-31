@@ -1,6 +1,7 @@
 import { readStorage, writeStorage } from './api.js';
 import { bindSpaces, bindWheel, installControls } from './controls.js';
 import { clickHaptic, keyHaptic } from './haptics.js';
+import { hearsMicrophone } from './mic.js';
 import { t } from './i18n.js';
 import { layoutOf } from './layouts.js';
 import { getSetting, onSetting, setSetting } from './settings.js';
@@ -45,6 +46,7 @@ export function installMobileUI({
   restoreStageFocus,
   attach,
   showToast,
+  mic,
 }) {
   const mouseDock = $('mouseDock');
   const dockKeyboard = $('dockKeyboard');
@@ -103,7 +105,7 @@ export function installMobileUI({
       setDockHidden(dockSpaces, kbOpen || controlsHidden);
       dockSpaces.hidden = !mouseSet || !isMac || getSetting('spacesStick') !== 'on';
     }
-    controls?.update({ hidden: kbOpen || controlsHidden, direct: !mouseOn, keyboardOpen: Boolean(splitKeyboard?.isOpen), mac: isMac });
+    controls?.update({ hidden: kbOpen || controlsHidden, direct: !mouseOn, keyboardOpen: Boolean(splitKeyboard?.isOpen), mac: isMac, canTalk: hearsMicrophone(getHost()) });
     // A camera layout uses every drag to look around, so there is nothing to choose.
     mouseButton.hidden = Boolean(layoutOf(layout).look) && !controlsHidden;
     mouseButton.dataset.mode = mouseOn ? 'trackpad' : 'touch';
@@ -113,7 +115,7 @@ export function installMobileUI({
     if (mouseOn) input.showCursor();
     else input.syncCursor();
   }
-  for (const name of ['controls', 'dockSize', 'spacesStick', 'controlsOpacity']) onSetting(name, refreshTouchMode);
+  for (const name of ['controls', 'dockSize', 'spacesStick', 'controlsOpacity', 'talkButton']) onSetting(name, () => queueMicrotask(refreshTouchMode));
 
   mouseButton.addEventListener('pointerdown', () => {
     input.flushPendingTap?.();
@@ -459,7 +461,7 @@ export function installMobileUI({
     }
   };
   if (touchViewer && $('controls')) {
-    controls = installControls({ root: $('controls'), input, toggleKeyboard: toggleSoftKeyboard });
+    controls = installControls({ root: $('controls'), input, toggleKeyboard: toggleSoftKeyboard, mic });
   }
   if (dockKeyboard) {
     dockKeyboard.onclick = (e) => {

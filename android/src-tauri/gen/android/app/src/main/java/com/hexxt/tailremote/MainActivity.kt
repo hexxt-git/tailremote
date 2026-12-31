@@ -3,6 +3,7 @@ package com.hexxt.tailremote
 import android.app.DownloadManager
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Rect
 import android.net.Uri
@@ -38,6 +39,7 @@ class MainActivity : TauriActivity() {
   private var fullscreen = true
   private var keepAwake = true
   private var rotation = "auto"
+  @Volatile private var theme = "auto"
 
   private var inViewer = false
   private var live = false
@@ -60,6 +62,7 @@ class MainActivity : TauriActivity() {
     fullscreen = prefs.getBoolean("fullscreen", true)
     keepAwake = prefs.getBoolean("keepAwake", true)
     rotation = prefs.getString("rotation", null) ?: "auto"
+    theme = prefs.getString("theme", null) ?: "auto"
     enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
     window.attributes = window.attributes.apply {
       layoutInDisplayCutoutMode =
@@ -120,14 +123,13 @@ class MainActivity : TauriActivity() {
     val web = view as? WebView ?: return super.setContentView(view)
     webView = web
     web.webViewClient = ViewerClient(
-      web.webViewClient, this, ::isKnown, ::onPage,
+      web.webViewClient, this, ::isKnown, { theme }, ::onPage,
       onLive = { showing -> runOnUiThread { live = showing; applyWindow() } },
       onRendererGone = { restart(currentViewer()) }
     )
     web.overScrollMode = View.OVER_SCROLL_NEVER
     web.setDownloadListener { url, _, disposition, mime, _ -> download(url, disposition, mime) }
     container = FrameLayout(this).apply {
-      setBackgroundColor(BACKGROUND)
       addView(web, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
       addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateGestureExclusion() }
     }
@@ -138,18 +140,17 @@ class MainActivity : TauriActivity() {
 
   /**
    * The container absorbs system bars and the keyboard, so the page simply gets smaller.
-   * In a full-screen session the camera cutout is left to the page's safe-area insets.
+   * In full screen the camera cutout is left to the page's safe-area insets.
    */
   private fun applyInsets(view: View, insets: WindowInsetsCompat): WindowInsetsCompat {
     val bars = insets.getInsets(Type.systemBars())
     val cutout = insets.getInsets(Type.displayCutout())
-    val pageHandlesCutout = inViewer && fullscreen
-    val safe = if (pageHandlesCutout) bars else Insets.max(bars, cutout)
+    val safe = if (fullscreen) bars else Insets.max(bars, cutout)
     view.setPadding(safe.left, safe.top, safe.right, maxOf(safe.bottom, insets.getInsets(Type.ime()).bottom))
     return WindowInsetsCompat.Builder(insets)
       .setInsets(Type.systemBars(), Insets.NONE)
       .setInsets(Type.ime(), Insets.NONE)
-      .apply { if (!pageHandlesCutout) setInsets(Type.displayCutout(), Insets.NONE).setDisplayCutout(null) }
+      .apply { if (!fullscreen) setInsets(Type.displayCutout(), Insets.NONE).setDisplayCutout(null) }
       .build()
   }
 
@@ -158,19 +159,35 @@ class MainActivity : TauriActivity() {
     fullscreen = config.fullscreen
     keepAwake = config.keepAwake
     rotation = config.rotation
+    theme = config.theme
     prefs.edit()
       .putStringSet("origins", origins)
       .putBoolean("fullscreen", fullscreen)
       .putBoolean("keepAwake", keepAwake)
       .putString("rotation", rotation)
+      .putString("theme", theme)
       .apply()
     applyWindow()
+  }
+
+  private fun isLight() = when (theme) {
+    "light" -> true
+    "dark" -> false
+    else -> resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK != Configuration.UI_MODE_NIGHT_YES
+  }
+
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    if (::container.isInitialized) applyWindow()
   }
 
   private fun applyWindow() {
     val bars = WindowCompat.getInsetsController(window, container)
     bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
     if (fullscreen) bars.hide(Type.systemBars()) else bars.show(Type.systemBars())
+    bars.isAppearanceLightStatusBars = isLight()
+    bars.isAppearanceLightNavigationBars = isLight()
+    container.setBackgroundColor(if (isLight()) LIGHT_BACKGROUND else DARK_BACKGROUND)
     if (inViewer && live && keepAwake) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     requestedOrientation = when {
@@ -251,6 +268,7 @@ class MainActivity : TauriActivity() {
     var created = false
     const val RESUME = "resume"
     const val SHARED = "shared"
-    val BACKGROUND = Color.rgb(9, 9, 11)
+    val LIGHT_BACKGROUND = Color.rgb(244, 244, 245)
+    val DARK_BACKGROUND = Color.rgb(9, 9, 11)
   }
 }

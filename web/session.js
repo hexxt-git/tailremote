@@ -4,6 +4,7 @@ import { CLIENT_PROTOCOL } from './compat.js';
 import { resolveOfferMaxSize } from './display-mode.js';
 import { t } from './i18n.js';
 import { inputSender } from './input.js';
+import { hearsMicrophone } from './mic.js';
 import { decodeHostMessage } from './input-sender.js';
 import {
   $, resetRemoteCursor, resolveSlowConnectActions, setTouchCursorShape, syncHdrComposition,
@@ -36,6 +37,8 @@ export function initSession({
   getTransfer,
   getOverlay,
   overlay,
+  mic,
+  onMicrophoneStatus,
 }) {
   const ov = () => overlay || getOverlay?.();
   const video = $('screen');
@@ -348,6 +351,10 @@ export function initSession({
           await getTransfer().handleRemoteMessage(msg);
           return;
         }
+        if (typeof data === 'string' && data.startsWith('microphone-')) {
+          onMicrophoneStatus?.(data.slice('microphone-'.length));
+          return;
+        }
         if (data === 'display-configuration-changed') {
           await onDisplayConfigChanged();
           return;
@@ -585,7 +592,12 @@ export function initSession({
       if (localCodecs.length && transceiver.setCodecPreferences) {
         transceiver.setCodecPreferences(sortVideoCodecs(localCodecs, preferred, autoHEVC, preferHdr));
       }
-      if (prefs.audio) pc.addTransceiver('audio', { direction: 'recvonly' });
+      const canTalk = hearsMicrophone(host);
+      if (prefs.audio || canTalk) {
+        const direction = !canTalk ? 'recvonly' : prefs.audio ? 'sendrecv' : 'sendonly';
+        session.audioLine = pc.addTransceiver('audio', { direction });
+      }
+      mic?.attach(canTalk ? session.audioLine.sender : null);
       const offerMeta = await setViewerOffer(pc, streamGeometry, offerFps, effectiveCodec, preferHdr, requestFps);
       // The browser connects to the private UDP candidate in the host answer.
       if (generation !== version) return;
