@@ -5,6 +5,10 @@ import { LAYOUT_IDS } from './layouts.js';
 export const SETTINGS = {
   controls: LAYOUT_IDS,
   controlsSide: ['normal', 'swapped'],
+  controlsOpacity: { min: 20, max: 100, step: 5, value: 100 },
+  spacesStick: ['off', 'on'],
+  rightClick: ['off', 'on'],
+  scrollWheel: ['off', 'on'],
   lookSpeed: { min: 0.3, max: 3, step: 0.1, value: 1 },
   keyboard: ['custom', 'system'],
   keyboardStyle: ['flat', 'soft', 'open'],
@@ -24,19 +28,27 @@ export const SETTINGS = {
   frameRate: ['auto', '60', '30'],
   codec: ['auto', 'H264', 'H265'],
   toolbarDelay: ['2', '5', '10'],
+  sideSpace: ['on', 'off'],
   uploadTo: ['paste', 'downloads', 'desktop'],
 };
 
 /** Values stored by earlier versions, under the name they have now. */
 const RENAMED = {
   controls: {
-    mouse: 'desktop.mouseSpaces', controller: 'desktop.stick', thumbs: 'desktop.thumbs',
+    mouse: 'desktop.mouse', 'desktop.mouseSpaces': 'desktop.mouse', controller: 'desktop.stick', thumbs: 'desktop.thumbs',
     edge: 'reading.strip', spaces: 'desktop.spaces', minimal: 'desktop.minimal',
   },
 };
 
 const storageKey = (name) => 'tailremote.setting.' + name;
 const listeners = new Map();
+
+// The Spaces stick used to be a layout of its own.
+if (['mouse', 'desktop.mouseSpaces'].includes(readStorage('localStorage', storageKey('controls'))) &&
+    readStorage('localStorage', storageKey('spacesStick')) === null) {
+  writeStorage('localStorage', storageKey('spacesStick'), 'on');
+  writeStorage('localStorage', storageKey('controls'), 'desktop.mouse');
+}
 
 function normalise(name, raw) {
   const spec = SETTINGS[name];

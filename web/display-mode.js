@@ -61,10 +61,20 @@ export function viewerScreenSize() {
   return { width, height };
 }
 
-/** Height left free above and below a fitted picture: a little space, and never less than the camera cutout. */
-export function fitStrip(height, cutout = 0) {
-  const space = Math.min(36, Math.max(16, height * 0.04));
-  return Math.round(Math.min(height * 0.15, Math.max(space, cutout)));
+/** Space left free at both ends of a fitted picture: a little, and never less than the camera cutout. */
+export function fitStrip(length, cutout = 0) {
+  const space = Math.min(36, Math.max(16, length * 0.04));
+  return Math.round(Math.min(length * 0.15, Math.max(space, cutout)));
+}
+
+/**
+ * The part of a phone screen a fitted picture should take. The picture is centred and as large
+ * as fits, so only one pair of edges can stay free: the short ends, or always top and bottom.
+ */
+export function fitArea({ width, height, cutouts = {}, sides = true }) {
+  const { top = 0, left = 0, right = 0 } = cutouts;
+  if (sides && width > height) return { width: width - 2 * fitStrip(width, Math.max(left, right)), height };
+  return { width, height: height - 2 * fitStrip(height, top) };
 }
 
 export function normalizeMacVirtualTarget({ width, height, hiDPI }) {

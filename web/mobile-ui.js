@@ -84,9 +84,10 @@ export function installMobileUI({
     }
     const isMac = getHost()?.platform === 'macos';
     const layout = getSetting('controls');
-    const mouseSet = layout.startsWith('desktop.mouse');
+    const mouseSet = layout === 'desktop.mouse';
     const dockOn = mouseOn && mouseSet;
     $('viewer').dataset.dock = getSetting('dockSize');
+    $('viewer').style.setProperty('--ctl-opacity', getSetting('controlsOpacity') / 100);
     setDockHidden(mouseDock, !dockOn || kbOpen);
     mouseDock.hidden = false;
     if (dockKeyboard) {
@@ -97,14 +98,14 @@ export function installMobileUI({
     }
     if (dockSpaces) {
       setDockHidden(dockSpaces, kbOpen);
-      dockSpaces.hidden = layout !== 'desktop.mouseSpaces' || !isMac;
+      dockSpaces.hidden = !mouseSet || !isMac || getSetting('spacesStick') !== 'on';
     }
     controls?.update({ hidden: kbOpen, direct: !mouseOn, keyboardOpen: Boolean(splitKeyboard?.isOpen), mac: isMac });
     mouseButton.setAttribute('aria-pressed', String(mouseOn));
     if (mouseOn) input.showCursor();
     else input.syncCursor();
   }
-  for (const name of ['controls', 'dockSize']) onSetting(name, refreshTouchMode);
+  for (const name of ['controls', 'dockSize', 'spacesStick', 'controlsOpacity']) onSetting(name, refreshTouchMode);
 
   mouseButton.addEventListener('pointerdown', () => {
     input.flushPendingTap?.();

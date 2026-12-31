@@ -17,7 +17,7 @@ def run_spaces_stick_check(cdp: Any, base_url: str, status_state: dict[str, Any]
     target, sid = open_cdp_target(cdp)
     try:
         cdp.call('Emulation.setTouchEmulationEnabled', {'enabled': True, 'maxTouchPoints': 5}, session_id=sid)
-        layout = "localStorage.setItem('tailremote.setting.controls', 'desktop.mouseSpaces');"
+        layout = "localStorage.setItem('tailremote.setting.spacesStick', 'on');"
         cdp.call('Page.addScriptToEvaluateOnNewDocument', {'source': layout + DIRECT_TOUCH_INIT_SCRIPT}, session_id=sid)
 
         def touch(kind: str, points: list[dict[str, float]]) -> None:

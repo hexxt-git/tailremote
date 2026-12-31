@@ -18,7 +18,6 @@ const FORWARD = { type: 'combo', code: 'BracketRight', art: 'next', label: 'cont
 export const LAYOUTS = {
   desktop: {
     mouse: { page: true },
-    mouseSpaces: { page: true, mac: true },
     thumbs: {
       controls: [
         ['left', 0, 0, 56, KEYBOARD],
@@ -268,6 +267,72 @@ export function place([anchor, x, y, size], { width, height, margin = 14, mirror
   if (anchor === 'center') return { x: width / 2 + x - w / 2, y: top, w, h };
   const atLeft = (anchor === 'left') !== mirror;
   return { x: atLeft ? margin + x : width - margin - x - w, y: top, w, h };
+}
+
+/** Controls any layout can have on top of its own: where they would rather go, and in which size. */
+export const EXTRAS = {
+  spacesStick: { side: 'left', sizes: [52], control: { type: 'spaces' }, like: ['spaces', 'space'], mac: true },
+  rightClick: { side: 'right', sizes: [52], control: click(2), like: ['click2'] },
+  scrollWheel: { side: 'right', sizes: [[34, 150], [34, 110], [34, 76]], control: { type: 'wheel' }, like: ['wheel', 'scrollStick'] },
+};
+
+/** Whether an extra adds something: the page's own mouse and some layouts already have it. */
+export function takesExtra(id, name) {
+  const { page, controls = [] } = layoutOf(id);
+  const { like } = EXTRAS[name];
+  if (page) return name === 'spacesStick';
+  return !controls.some(([, , , , { type, button }]) => like.includes(type) || like.includes(type + button));
+}
+
+const SMALLEST = { width: 360, height: 320 };
+const MARGIN = 14;
+const TOOLBAR = 40;
+const APART = 6;
+const STEP = 2;
+
+/** The free spot closest to the corner, on the smallest screen: larger ones only add room. */
+function findSpot({ side, sizes, control }, taken) {
+  // The centre stays put when the sides are swapped, so both ways round have to fit.
+  const views = [false, true].map((mirror) => ({
+    mirror,
+    boxes: taken.map((other) => {
+      const box = place(other, { ...SMALLEST, mirror });
+      return other[0] === 'side' ? { ...box, y: 0, h: SMALLEST.height } : box;
+    }),
+  }));
+  const isFree = (spot) => views.every(({ mirror, boxes }) => {
+    const box = place(spot, { ...SMALLEST, mirror });
+    return box.y >= TOOLBAR && box.x >= MARGIN && box.x + box.w <= SMALLEST.width - MARGIN &&
+      boxes.every((b) => box.x + box.w + APART <= b.x || b.x + b.w + APART <= box.x ||
+        box.y + box.h + APART <= b.y || b.y + b.h + APART <= box.y);
+  });
+  for (const size of sizes) {
+    let best = null;
+    for (const anchor of [side, side === 'left' ? 'right' : 'left']) {
+      for (let y = 0; y < SMALLEST.height; y += STEP) {
+        for (let x = 0; x < SMALLEST.width / 2; x += STEP) {
+          const cost = x + y + (anchor === side ? 0 : 60);
+          if (best && cost >= best.cost) break;
+          const spot = [anchor, x, y, size, control];
+          if (isFree(spot)) best = { spot, cost };
+        }
+      }
+    }
+    if (best) return best.spot;
+  }
+  return null;
+}
+
+/** A layout's controls with the wanted extras fitted in. */
+export function controlsOf(id, extras = []) {
+  const controls = [...layoutOf(id).controls ?? []];
+  if (layoutOf(id).page) return controls;
+  for (const name of Object.keys(EXTRAS)) {
+    if (!extras.includes(name) || !takesExtra(id, name)) continue;
+    const spot = findSpot(EXTRAS[name], controls);
+    if (spot) controls.push(spot);
+  }
+  return controls;
 }
 
 /** Which keys a stick or pad pushed to `dx, dy` holds: one, or two on a diagonal. */

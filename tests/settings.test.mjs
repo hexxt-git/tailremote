@@ -24,6 +24,14 @@ test('bad stored values fall back, ranges are clamped', () => {
   assert.equal(getSetting('pointerSpeed'), 3);
 });
 
+test('the old Spaces layout becomes the mouse with the Spaces stick on', async () => {
+  store.set('tailremote.setting.controls', 'desktop.mouseSpaces');
+  store.delete('tailremote.setting.spacesStick');
+  const later = await import('../web/settings.js?later');
+  assert.equal(later.getSetting('controls'), 'desktop.mouse');
+  assert.equal(later.getSetting('spacesStick'), 'on');
+});
+
 test('listeners hear real changes until they are removed', () => {
   const heard = [];
   const stop = onSetting('keyHaptics', (value) => heard.push(value));

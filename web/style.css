@@ -999,7 +999,6 @@ dialog .updatePrimary:active:not(:disabled) {
   bottom: 0;
   transform-origin: center bottom;
   transform: translate3d(-50%, 0, 0) scale(var(--dock-scale));
-  opacity: 1;
   width: 178px;
   height: calc(100px + env(safe-area-inset-bottom));
   display: grid;
@@ -1839,7 +1838,7 @@ body.touch-mode #toolbar .touch-only:not([hidden]) {
   height: 24px;
   transform-origin: 0 0;
   pointer-events: none;
-  z-index: 8;
+  z-index: 1;
   will-change: transform;
 }
 #touchCursor svg {

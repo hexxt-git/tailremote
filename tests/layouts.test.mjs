@@ -1,13 +1,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { LAYOUT_IDS, layoutOf, place, pushedKeys } from '../web/layouts.js';
+import { EXTRAS, LAYOUT_IDS, controlsOf, layoutOf, place, pushedKeys, takesExtra } from '../web/layouts.js';
 
 // 360 by 320 is the size everything scales down from.
 const SCREENS = [[360, 320], [360, 640], [412, 915], [640, 360], [915, 412]];
 
-test('no control overlaps another or leaves the screen, on small and large phones, either way round', () => {
+const NAMES = Object.keys(EXTRAS);
+const EVERY_MIX = Array.from({ length: 2 ** NAMES.length }, (_, bits) => NAMES.filter((_, i) => bits & (1 << i)));
+
+test('every layout has room for every extra it does not already have', () => {
   for (const id of LAYOUT_IDS) {
-    const { controls = [] } = layoutOf(id);
+    const wanted = layoutOf(id).page ? [] : NAMES.filter((name) => takesExtra(id, name));
+    assert.equal(controlsOf(id, NAMES).length, (layoutOf(id).controls ?? []).length + wanted.length, id);
+  }
+  assert.ok(takesExtra('desktop.mouse', 'spacesStick') && !takesExtra('desktop.mouse', 'rightClick'));
+  assert.ok(!takesExtra('desktop.spaces', 'spacesStick') && !takesExtra('shooter.drag', 'rightClick'));
+});
+
+test('no control overlaps another or leaves the screen, on small and large phones, either way round', () => {
+  for (const id of LAYOUT_IDS) for (const mix of EVERY_MIX) {
+    const controls = controlsOf(id, mix);
     for (const [width, height] of SCREENS) {
       for (const mirror of [false, true]) {
         const boxes = controls.map((control) => place(control, { width, height, mirror }));

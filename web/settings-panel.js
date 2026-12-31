@@ -1,7 +1,7 @@
 import { layoutChoices, previewLayout } from './controls.js';
 import { t } from './i18n.js';
 import { canSwapCtrlCmd } from './input.js';
-import { layoutOf } from './layouts.js';
+import { layoutOf, takesExtra } from './layouts.js';
 import { el, glyph } from './panel-stream.js';
 import { SETTINGS, getSetting, setSetting } from './settings.js';
 import { previewKeyboard } from './split-keyboard.js';
@@ -74,6 +74,7 @@ function describeSections(ctx) {
   const connected = () => (prefs() ? '' : t('settings.needConnection'));
   const touchOnly = () => (touchViewer ? '' : null);
   const customOnly = () => (touchViewer && getSetting('keyboard') === 'custom' ? '' : null);
+  const extra = (name) => (touchViewer && takesExtra(getSetting('controls'), name) ? '' : null);
   const trackpadOnly = () => {
     if (!touchViewer) return null;
     return prefs()?.touch === 'direct' ? t('settings.needTrackpad') : '';
@@ -119,6 +120,10 @@ function describeSections(ctx) {
     ]],
     ['controls', [
       stored('controls', { kind: 'layout', choices: () => layoutChoices(isMac()), state: touchOnly }),
+      onOff('spacesStick', { state: () => (isMac() ? extra('spacesStick') : null) }),
+      onOff('rightClick', { state: () => extra('rightClick') }),
+      onOff('scrollWheel', { state: () => extra('scrollWheel') }),
+      range('controlsOpacity', percent, { state: touchOnly }),
       range('lookSpeed', times, { state: () => (touchViewer && layoutOf(getSetting('controls')).look ? '' : null) }),
       {
         ...stored('controlsSide', { state: () => (touchViewer && !layoutOf(getSetting('controls')).page ? '' : null) }),
@@ -153,6 +158,10 @@ function describeSections(ctx) {
           return ctx.getDisplay()?.isVirtual ? '' : t('settings.needVirtual');
         },
       },
+      onOff('sideSpace', {
+        hint: true,
+        state: () => (touchViewer && isMac() && ctx.getDisplay()?.isVirtual && ctx.getFit().browser ? '' : null),
+      }),
       {
         id: 'fitKeyboard',
         kind: 'switch',

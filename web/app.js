@@ -1,7 +1,7 @@
 import { api, readStorage, writeStorage } from './api.js';
 import { canReceiveHEVC, setAudioOffer } from './codec.js';
 import { outdatedSide, supports } from './compat.js';
-import { bumpDisplayModeVersion, fitStrip, neighbourDisplay, normalizeMacVirtualTarget, resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget } from './display-mode.js';
+import { bumpDisplayModeVersion, fitArea, neighbourDisplay, normalizeMacVirtualTarget, resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget } from './display-mode.js';
 import { installDisplaySwitcher } from './display-switcher.js';
 import { clickHaptic } from './haptics.js';
 import { initLanguage, onLanguageChange, t } from './i18n.js';
@@ -668,10 +668,11 @@ function startViewer() {
         : window.visualViewport?.height || window.innerHeight);
     if (width < 100 || height < 100) return null;
     const hiDPI = target?.width > 0 ? target.pixelWidth / target.width >= 1.5 : window.devicePixelRatio >= 1.5;
-    // The picture is centred, so a shorter display leaves an equal strip above and below it.
-    const cutout = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-top')) || 0;
-    const strip = touchViewer ? fitStrip(height, cutout) : 0;
-    return normalizeMacVirtualTarget({ width, height: height - 2 * strip, hiDPI });
+    if (!touchViewer) return normalizeMacVirtualTarget({ width, height, hiDPI });
+    const root = getComputedStyle(document.documentElement);
+    const [top, left, right] = ['top', 'left', 'right'].map((edge) => parseFloat(root.getPropertyValue('--safe-' + edge)) || 0);
+    const area = fitArea({ width, height, cutouts: { top, left, right }, sides: getSetting('sideSpace') === 'on' });
+    return normalizeMacVirtualTarget({ ...area, hiDPI });
   }
 
   function syncFitLayout() {
@@ -729,6 +730,7 @@ function startViewer() {
     syncFitLayout();
     scheduleFit();
   };
+  onSetting('sideSpace', () => scheduleFit(0));
   window.addEventListener('resize', onFitChange);
   window.visualViewport?.addEventListener('resize', onFitChange);
   document.addEventListener('fullscreenchange', onFitChange);

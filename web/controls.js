@@ -1,6 +1,6 @@
 import { clickHaptic } from './haptics.js';
 import { t } from './i18n.js';
-import { LAYOUTS, layoutOf, pushedKeys } from './layouts.js';
+import { EXTRAS, LAYOUTS, controlsOf, layoutOf, pushedKeys } from './layouts.js';
 import { getSetting, onSetting } from './settings.js';
 
 const FIRE_PX = 22;
@@ -284,11 +284,6 @@ const capOf = (code) => CAPS[code] ?? code.replace(/^(Key|Digit)/, '');
 /** Stand-ins for the sets that are part of the page itself. */
 const PAGE_PREVIEWS = {
   mouse: [['center', 0, -14, [180, 92], { type: 'mouse' }], ['center', 124, 0, 46, { type: 'keyboard' }]],
-  mouseSpaces: [
-    ['center', -124, 0, 46, { type: 'spaces' }],
-    ['center', 0, -14, [180, 92], { type: 'mouse' }],
-    ['center', 124, 0, 46, { type: 'keyboard' }],
-  ],
 };
 
 function describe(spec) {
@@ -499,6 +494,7 @@ export function installControls({ root, input, toggleKeyboard }) {
     keyPad: bindKeyPad,
     click: (node, { button }) => bindClick(node, input, button),
     wheel: (node) => bindWheel(node, input),
+    spaces: (node) => bindSpaces(node, input),
     space: (node, { direction }) => onTap(node, () => spacesAction(input, direction)),
     combo: (node, { code }) => onTap(node, () => {
       clickHaptic();
@@ -531,7 +527,8 @@ export function installControls({ root, input, toggleKeyboard }) {
   function render() {
     releaseAll();
     const id = getSetting('controls');
-    const { controls = [], look } = layoutOf(id);
+    const { look } = layoutOf(id);
+    const controls = controlsOf(id, Object.keys(EXTRAS).filter((name) => getSetting(name) === 'on'));
     root.replaceChildren();
     root.dataset.layout = id;
     root.classList.toggle('mirror', getSetting('controlsSide') === 'swapped');
@@ -549,8 +546,7 @@ export function installControls({ root, input, toggleKeyboard }) {
     root.style.setProperty('--ctl-zoom', Math.min(wanted, root.clientWidth / 360, root.clientHeight / 320).toFixed(3));
   }
 
-  onSetting('controls', render);
-  onSetting('controlsSide', render);
+  for (const name of ['controls', 'controlsSide', ...Object.keys(EXTRAS)]) onSetting(name, render);
   onSetting('dockSize', fit);
   new ResizeObserver(fit).observe(root);
   window.addEventListener('blur', releaseAll);

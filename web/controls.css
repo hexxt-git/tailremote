@@ -16,8 +16,12 @@
 }
 #controls.typing .ctl-keyboard,
 #controls.direct .needsPointer,
-#controls.notMac .ctl-space {
+#controls.notMac :is(.ctl-space, .ctl-spaces) {
   display: none;
+}
+#controls .ctl,
+:is(#mouseDock, #dockKeyboard, #dockSpaces):not(.dock-hidden) {
+  opacity: var(--ctl-opacity, 1);
 }
 
 /* With a real mouse in hand only the keyboard button is worth its space. Touching the picture brings the rest back. */
