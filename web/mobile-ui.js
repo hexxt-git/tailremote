@@ -169,7 +169,7 @@ export function installMobileUI({
         const step = Math.sign(offset) * speed * dt;
         wheelOffset = (wheelOffset + step * 0.45) % 600;
         mouseWheel.style.setProperty('--wheel-offset', wheelOffset.toFixed(1) + 'px');
-        input.scroll(0, step);
+        input.scroll(0, -step);
       }
       wheelDrag.autoRaf = requestAnimationFrame(tickWheelHold);
     };
@@ -237,7 +237,7 @@ export function installMobileUI({
       mouseWheel.style.setProperty('--wheel-offset', wheelOffset.toFixed(1) + 'px');
       const dirGain = dy > 0 ? 1.45 : 1;
       const accel = wheelAccel(wheelDrag.velEma);
-      input.scroll(0, dy * 2.2 * dirGain * accel);
+      input.scroll(0, -dy * 2.2 * dirGain * accel);
     });
     mouseWheel.addEventListener('pointerup', (e) => endWheel(e, true));
     mouseWheel.addEventListener('pointercancel', (e) => endWheel(e, false));
