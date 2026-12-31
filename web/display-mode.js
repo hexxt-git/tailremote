@@ -102,6 +102,34 @@ export function viewerMatchTarget(platform, { hiDPI, virtual = false } = {}) {
   return virtual ? normalizeMacVirtualTarget(target) : target;
 }
 
+// The display past `edge` of `current`, and where a pointer at `pos` (0..1)
+// enters it. A display beside the pointer wins over one that is only nearer.
+export function neighbourDisplay(displays, current, edge, pos) {
+  const placed = (d) => Number.isFinite(d?.x) && Number.isFinite(d?.y) && d.width > 0 && d.height > 0;
+  if (!placed(current)) return null;
+  const horizontal = edge === 'left' || edge === 'right';
+  const [start, size, crossStart, crossSize] = horizontal
+    ? ['x', 'width', 'y', 'height']
+    : ['y', 'height', 'x', 'width'];
+  const forward = edge === 'right' || edge === 'bottom';
+  const cross = current[crossStart] + (horizontal ? pos.y : pos.x) * current[crossSize];
+  let best = null;
+  for (const d of displays || []) {
+    if (d.id === current.id || !placed(d)) continue;
+    const gap = forward
+      ? d[start] - (current[start] + current[size])
+      : current[start] - (d[start] + d[size]);
+    if (gap < -1) continue;
+    const miss = Math.max(0, d[crossStart] - cross, cross - (d[crossStart] + d[crossSize]));
+    const rank = [miss > 0 ? 1 : 0, miss + Math.max(0, gap)];
+    if (!best || rank[0] < best.rank[0] || (rank[0] === best.rank[0] && rank[1] < best.rank[1])) best = { d, rank };
+  }
+  if (!best) return null;
+  const along = forward ? 0.02 : 0.98;
+  const across = Math.max(0, Math.min(1, (cross - best.d[crossStart]) / best.d[crossSize]));
+  return { display: best.d, pos: horizontal ? { x: along, y: across } : { x: across, y: along } };
+}
+
 export function resolveOfferMaxSize(touchViewer, display = null, dataSaver = false) {
   if (touchViewer) {
     const longCap = dataSaver ? 1920 : 3840;

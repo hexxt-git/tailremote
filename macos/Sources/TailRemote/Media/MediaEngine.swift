@@ -328,12 +328,14 @@ final class MediaEngine {
 
     func switchDisplay(sessionID: String, displayID: CGDirectDisplayID, dataSaver: Bool? = nil,
                        maxBitrateMbps: Int?, updateBitrate: Bool,
-                       fps: Int?, showCursor: Bool? = nil) async throws -> Bool {
+                       fps: Int?, showCursor: Bool? = nil, keepHeld: Bool = false,
+                       updateMaxSize: Bool = false, maxSize: (width: Int, height: Int)? = nil) async throws -> Bool {
         guard let session = sessions[sessionID] else { return false }
         return try await session.serializedSwitch { [weak self] in
             guard let self, self.sessions[sessionID] === session else { return false }
             try await session.waitUntilPrepared()
             guard self.sessions[sessionID] === session else { return false }
+            if updateMaxSize { session.capture.setMaxSize(maxSize) }
             if session.capture.stream == nil {
                 try await session.startMissingStream(displayID: displayID, fps: fps, showCursor: showCursor)
             } else {
@@ -343,7 +345,7 @@ final class MediaEngine {
             guard session.transport.updateStream(dataSaver: dataSaver, maxBitrateMbps: maxBitrateMbps, updateBitrate: updateBitrate, fps: fps) else {
                 return false
             }
-            session.setDisplay(displayID)
+            session.setDisplay(displayID, keepHeld: keepHeld)
             return true
         }
     }
@@ -462,9 +464,9 @@ private final class ActiveSession {
         self.controls = PlatformInputSession(display: displayID)
     }
 
-    func setDisplay(_ newDisplayID: CGDirectDisplayID) {
+    func setDisplay(_ newDisplayID: CGDirectDisplayID, keepHeld: Bool = false) {
         displayID = newDisplayID
-        controls.setDisplay(newDisplayID)
+        controls.setDisplay(newDisplayID, keepHeld: keepHeld)
     }
 
     func serializedSwitch<T>(_ body: @escaping @MainActor () async throws -> T) async throws -> T {

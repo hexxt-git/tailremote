@@ -9,11 +9,13 @@ export { canSwapCtrlCmd };
 const buttonBits = [1, 4, 2, 8, 16];
 const clamp = (n) => Math.max(0, Math.min(1, n));
 
-export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboard, send, cancelPending, mode, getHost, getSwapCtrlCmd, onBeforePaste, onRemoteClipboardAction, pasteTimeoutMs = 10000 }) {
+export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboard, send, cancelPending, mode, getHost, getSwapCtrlCmd, onBeforePaste, onRemoteClipboardAction, planEdgeCross, pasteTimeoutMs = 10000 }) {
   const rawTransmit = send;
   let wireButtons = 0;
   let flushPendingTapRef = null;
+  let pinnedPos = null;
   function transmit(event) {
+    if (pinnedPos && (event?.type === 'pointer' || event?.type === 'wheel')) event = { ...event, ...pinnedPos };
     const ok = rawTransmit(event);
     if (event?.type === 'pointer') {
       if (ok === false) {
@@ -348,6 +350,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       state.buttons |= buttonBits[button];
     } else if (action === 'up') {
       state.buttons &= ~buttonBits[button];
+      if (!state.buttons) clearEdgeDwell();
     }
     const event = {
       type: 'pointer',
@@ -361,6 +364,58 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     if (direct) transmit(event);
     else send(event);
     renderCursor();
+  }
+
+  let crossing = false;
+  // Moves the session to the display past `edge`, held buttons included.
+  // Input made meanwhile waits in the queue and already uses the new display's
+  // coordinates, so a failed switch pins it to where the pointer was.
+  // `relative`: the pointer enters at the facing edge (trackpad movement);
+  // otherwise it stays under the finger or mouse.
+  function crossEdge(edge, relative) {
+    if (crossing || pendingInput) return false;
+    const from = { ...state.pos };
+    const plan = planEdgeCross?.(edge, from);
+    if (!plan) return false;
+    crossing = true;
+    if (relative) state.pos = plan.pos;
+    const generation = inputGeneration;
+    enqueue(async () => {
+      // Lets enqueue() hold back input before the switch starts.
+      await null;
+      const ok = await plan.run().catch(() => false);
+      crossing = false;
+      if (ok || generation !== inputGeneration) return;
+      pinnedPos = from;
+      state.pos = { ...from };
+      enqueue(() => { pinnedPos = null; });
+    });
+    pointer('move', 0, modifiers());
+    return true;
+  }
+
+  // Absolute pointers cannot push past an edge, so a drag resting there crosses.
+  const EDGE_DWELL_MS = 350;
+  let edgeDwell = { edge: '', timer: 0 };
+  function clearEdgeDwell() {
+    clearTimeout(edgeDwell.timer);
+    edgeDwell = { edge: '', timer: 0 };
+  }
+  function trackEdgeDwell(clientX, clientY) {
+    const { frame } = zoom;
+    if (!state.buttons || !frame) return clearEdgeDwell();
+    const reach = 3;
+    const edge = clientX <= frame.left + reach ? 'left'
+      : clientX >= frame.left + frame.width - reach ? 'right'
+        : clientY <= frame.top + reach ? 'top'
+          : clientY >= frame.top + frame.height - reach ? 'bottom' : '';
+    if (edge === edgeDwell.edge) return;
+    clearEdgeDwell();
+    if (!edge) return;
+    edgeDwell.edge = edge;
+    edgeDwell.timer = setTimeout(() => {
+      if (state.buttons) crossEdge(edge, false);
+    }, EDGE_DWELL_MS);
   }
 
   function reconcileButtons(event) {
@@ -390,6 +445,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     const p = pointAt(event.clientX, event.clientY, Boolean(state.buttons));
     if (!p) return;
     state.pos = p;
+    trackEdgeDwell(event.clientX, event.clientY);
     pointer('move', 0, modifiers(event));
   });
   document.addEventListener('mouseleave', () => clearHudAvoidance());
@@ -643,6 +699,8 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     onHardwareKey: hardwareKey,
     onProxyBlur: () => releaseAll(),
     isCapturingPaste: () => capturingPaste,
+    crossEdge,
+    trackEdgeDwell,
   });
   flushPendingTapRef = flushPendingTap;
 
@@ -656,6 +714,8 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     }
     activePasteControllers.clear();
     clearPendingPaste();
+    clearEdgeDwell();
+    pinnedPos = null;
     pendingInput = null;
     queuedMove = null;
     queuedTaps.length = 0;

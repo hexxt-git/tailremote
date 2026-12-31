@@ -1,6 +1,6 @@
 import { api, readStorage, writeStorage } from './api.js';
 import { setAudioOffer } from './codec.js';
-import { resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget } from './display-mode.js';
+import { neighbourDisplay, resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget } from './display-mode.js';
 import { installDisplaySwitcher } from './display-switcher.js';
 import { initLanguage, onLanguageChange, t } from './i18n.js';
 import { createZoom, createDesktopView } from './zoom.js';
@@ -442,6 +442,7 @@ function startViewer() {
 
   async function selectDisplay(next, push, generation = beginSelection(), matchViewer = true) {
     if (!isSelectionCurrent(generation)) return;
+    const isMac = host.platform === 'macos';
     if (next.isVirtual && matchViewer && !phoneViewer) {
       const isWin = host.platform === 'windows';
       const target = viewerMatchTarget(host.platform, { virtual: true });
@@ -459,6 +460,103 @@ function startViewer() {
     if (!isSelectionCurrent(generation)) return;
     const prevSession = getCurrent();
     const prevCodec = prefs?.codec;
+    adoptDisplay(next, push);
+    const canSeamlessSwitch = () =>
+      prevSession?.id &&
+      getCurrent() === prevSession &&
+      prevSession.pc?.connectionState === 'connected' &&
+      !overlay.hostUpdating &&
+      prevCodec === prefs.codec &&
+      !session.hdrChanged() &&
+      !(prefs.audio && !prevSession.audio) &&
+      (isMac || sameOfferMaxSize(prevSession.offerMaxSize, resolveOfferMaxSize(touchViewer, display, Boolean(prefs.dataSaver))));
+    if (canSeamlessSwitch()) {
+      try {
+        while (prevSession.switching) {
+          await prevSession.switching;
+          if (!isSelectionCurrent(generation) || getCurrent() !== prevSession) return;
+        }
+        await streamQueue;
+        if (!isSelectionCurrent(generation) || getCurrent() !== prevSession) return;
+        if (canSeamlessSwitch()) {
+          await switchStream(prevSession, generation);
+          return;
+        }
+      } catch {
+        if (!isSelectionCurrent(generation)) return;
+      }
+    }
+    session.stopSession();
+    await session.connect();
+  }
+
+  // Moves the live stream to the adopted display without reconnecting.
+  async function switchStream(cur, generation, extra) {
+    const mode = streamMode(prefs);
+    const maxSize = resolveOfferMaxSize(touchViewer, display, Boolean(prefs.dataSaver));
+    const request = api('/api/sessions/' + encodeURIComponent(cur.id) + '/display', 'POST', {
+      displayId: display.id,
+      ...mode,
+      ...(host.platform === 'macos'
+        ? { updateMaxSize: true, maxWidth: maxSize?.maxWidth ?? 0, maxHeight: maxSize?.maxHeight ?? 0 }
+        : {}),
+      showCursor: touchViewer && prefs.touch === 'touch',
+      ...extra,
+    });
+    cur.switching = request.catch(() => {});
+    try {
+      await request;
+    } finally {
+      if (cur.switching) cur.switching = null;
+    }
+    if (!isSelectionCurrent(generation) || getCurrent() !== cur) return;
+    cur.offerMaxSize = maxSize;
+    cur.fps = mode.fps;
+    applyViewerFps();
+    overlay.refreshHud();
+    session.claimTab(display.id);
+    if (overlay.clearPlaybackResume?.() || cur.isPlaybackBlocked?.()) {
+      overlay.showConnection(host?.name ? t('conn.connectingTo', { name: host.name }) : t('conn.connecting'), false);
+      overlay.startSlowConnectDiag(cur);
+    }
+    cur.applyAudio?.();
+    cur.sendRaw?.('request-keyframe');
+  }
+
+  // The pointer left through an edge: follow it, keeping any drag alive. A
+  // reconnect would drop the drag, so a failed switch stays on this display.
+  async function crossDisplay(next) {
+    const cur = getCurrent();
+    const previous = display;
+    const touch = prefs.touch;
+    const generation = beginSelection();
+    await streamQueue;
+    if (!isSelectionCurrent(generation) || getCurrent() !== cur) return false;
+    adoptDisplay(next, false, touch);
+    try {
+      await switchStream(cur, generation, { keepHeld: true });
+      return isSelectionCurrent(generation) && getCurrent() === cur;
+    } catch {
+      if (isSelectionCurrent(generation) && getCurrent() === cur) adoptDisplay(previous, false, touch);
+      return false;
+    }
+  }
+
+  function planEdgeCross(edge, pos) {
+    const cur = getCurrent();
+    if (host?.platform !== 'macos' || !display || !prefs || !cur?.id || cur.switching) return null;
+    if (cur.pc?.connectionState !== 'connected' || overlay.hostUpdating) return null;
+    const found = neighbourDisplay(host.displays, host.displays.find((d) => d.id === display.id), edge, pos);
+    return found && { pos: found.pos, run: () => crossDisplay(found.display) };
+  }
+
+  function rememberDisplay(next) {
+    const known = host.displays.some((d) => d.id === next.id);
+    host = { ...host, displays: known ? host.displays.map((d) => (d.id === next.id ? next : d)) : [...host.displays, next] };
+  }
+
+  function adoptDisplay(next, push, touch) {
+    rememberDisplay(next);
     display = next;
     syncCursorBaked();
     let saved = {};
@@ -473,6 +571,7 @@ function startViewer() {
     } else {
       prefs.dataSaver = Boolean(prefs.dataSaver);
     }
+    if (touch) prefs.touch = touch;
     prefs.codec = debugCodec;
     prefs.fps = streamMode(prefs).fps;
     const hostCodecs = Array.isArray(host.codecs) ? host.codecs : [];
@@ -495,55 +594,6 @@ function startViewer() {
     refreshSound();
     overlay.resetWeakNetworkDetector();
     overlay.refreshHud();
-    const canSeamlessSwitch = () =>
-      prevSession?.id &&
-      getCurrent() === prevSession &&
-      prevSession.pc?.connectionState === 'connected' &&
-      !overlay.hostUpdating &&
-      prevCodec === prefs.codec &&
-      !session.hdrChanged() &&
-      !(prefs.audio && !prevSession.audio) &&
-      sameOfferMaxSize(prevSession.offerMaxSize, resolveOfferMaxSize(touchViewer, display, Boolean(prefs.dataSaver)));
-    if (canSeamlessSwitch()) {
-      try {
-        while (prevSession.switching) {
-          await prevSession.switching;
-          if (!isSelectionCurrent(generation) || getCurrent() !== prevSession) return;
-        }
-        await streamQueue;
-        if (!isSelectionCurrent(generation) || getCurrent() !== prevSession) return;
-        if (canSeamlessSwitch()) {
-          const mode = streamMode(prefs);
-          const switchReq = api('/api/sessions/' + encodeURIComponent(prevSession.id) + '/display', 'POST', {
-            displayId: display.id,
-            ...mode,
-            showCursor: touchViewer && prefs.touch === 'touch',
-          });
-          prevSession.switching = switchReq.catch(() => {});
-          try {
-            await switchReq;
-          } finally {
-            if (prevSession.switching) prevSession.switching = null;
-          }
-          if (!isSelectionCurrent(generation) || getCurrent() !== prevSession) return;
-          prevSession.fps = mode.fps;
-          applyViewerFps();
-          overlay.refreshHud();
-          session.claimTab(display.id);
-          if (overlay.clearPlaybackResume?.() || prevSession.isPlaybackBlocked?.()) {
-            overlay.showConnection(host?.name ? t('conn.connectingTo', { name: host.name }) : t('conn.connecting'), false);
-            overlay.startSlowConnectDiag(prevSession);
-          }
-          prevSession.applyAudio?.();
-          prevSession.sendRaw?.('request-keyframe');
-          return;
-        }
-      } catch {
-        if (!isSelectionCurrent(generation)) return;
-      }
-    }
-    session.stopSession();
-    await session.connect();
   }
 
   function createDisplayConfigHandler(activeSession) {
@@ -693,6 +743,7 @@ function startViewer() {
     cancelPending: () => getCurrent()?.sendInput.cancelPending?.(),
     onBeforePaste: transfer.syncClipboardBeforePaste,
     onRemoteClipboardAction: transfer.noteRemoteClipboardAction,
+    planEdgeCross,
   });
   panels = installPanels({
     panel,

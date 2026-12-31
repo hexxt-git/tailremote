@@ -35,6 +35,8 @@ export function installTouchInput({
   onHardwareKey,
   onProxyBlur,
   isCapturingPaste,
+  crossEdge,
+  trackEdgeDwell,
 }) {
   const { latched } = state;
   const mouseDock = document.getElementById('mouseDock');
@@ -177,6 +179,30 @@ export function installTouchInput({
   let mouseLastTs = 0;
   let mouseVelEma = 0;
 
+  // Travel past an edge (screen pixels) before the pointer crosses to the next
+  // display, so touching an edge does not switch by accident.
+  const EDGE_PUSH = 36;
+  const EDGE_PUSH_DRAG = 18;
+  let edgePush = { edge: '', travel: 0, ts: 0 };
+
+  function pushEdge(x, y, frame, now) {
+    const overX = (x < 0 ? x : Math.max(0, x - 1)) * frame.width;
+    const overY = (y < 0 ? y : Math.max(0, y - 1)) * frame.height;
+    if (!overX && !overY) {
+      edgePush.edge = '';
+      return false;
+    }
+    const edge = Math.abs(overX) >= Math.abs(overY)
+      ? (overX < 0 ? 'left' : 'right')
+      : (overY < 0 ? 'top' : 'bottom');
+    const fresh = edge !== edgePush.edge || now - edgePush.ts > 500;
+    const travel = (fresh ? 0 : edgePush.travel) + Math.max(Math.abs(overX), Math.abs(overY));
+    edgePush = { edge, travel, ts: now };
+    if (travel < (state.buttons ? EDGE_PUSH_DRAG : EDGE_PUSH)) return false;
+    edgePush.edge = '';
+    return Boolean(crossEdge?.(edge, true));
+  }
+
   function moveMouse(dx, dy) {
     const { frame, viewport } = zoom;
     if (!frame || !viewport) return;
@@ -198,10 +224,13 @@ export function installTouchInput({
       mouseLastTs = now;
       mouseVelEma = 0;
     }
-    state.pos = {
-      x: clamp(state.pos.x + (dx * g) / frame.width),
-      y: clamp(state.pos.y + (dy * g) / frame.height),
-    };
+    const nextX = state.pos.x + (dx * g) / frame.width;
+    const nextY = state.pos.y + (dy * g) / frame.height;
+    state.pos = { x: clamp(nextX), y: clamp(nextY) };
+    if (dist > 0 && pushEdge(nextX, nextY, frame, now)) {
+      renderCursor();
+      return;
+    }
     if (zoom.isZoomed && (dx || dy)) {
       const sx = frame.left + frame.width * state.pos.x;
       const sy = frame.top + frame.height * state.pos.y;
@@ -665,6 +694,7 @@ export function installTouchInput({
           if (g.direct) {
             const next = pointAt(p.x, p.y, true);
             if (next) state.pos = next;
+            trackEdgeDwell?.(p.x, p.y);
           } else {
             moveMouse(dx, dy);
           }

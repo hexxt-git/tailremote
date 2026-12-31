@@ -214,11 +214,12 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
         }
     }
 
-    func setDisplay(_ newDisplay: CGDirectDisplayID) {
+    /// `keepHeld`: the pointer crossed onto a neighbouring display, so a drag goes on.
+    func setDisplay(_ newDisplay: CGDirectDisplayID, keepHeld: Bool = false) {
         Self.queue.async { [self] in
             guard !stopped, newDisplay != display else { return }
             textFocus.cancel()
-            releaseHeldOnQueue()
+            if !keepHeld { releaseHeldOnQueue() }
             display = newDisplay
             bounds = CGDisplayBounds(newDisplay)
         }

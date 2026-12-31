@@ -307,7 +307,9 @@ extension HostController {
                 ok = try await media.switchDisplay(
                     sessionID: sessionID, displayID: targetDisplay,
                     dataSaver: dataSaver, maxBitrateMbps: maxBitrateMbps, updateBitrate: updateBitrate,
-                    fps: fps, showCursor: showCursor
+                    fps: fps, showCursor: showCursor,
+                    keepHeld: try JSONObject.optBool(body, "keepHeld") == true,
+                    updateMaxSize: updateMaxSize, maxSize: maxWidth > 0 ? (maxWidth, maxHeight) : nil
                 )
             } else {
                 ok = try await media.updateStream(

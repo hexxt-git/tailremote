@@ -523,8 +523,10 @@ final class PlatformDisplays {
         let name = name ?? NSScreen.screens.first { $0.platformDisplayID == id }?.localizedName
         let cgMode = CGDisplayCopyDisplayMode(id)
         let swap = cgMode.map { PlatformDisplayMode.swapsAxes(display: id, mode: $0) } ?? false
+        let origin = CGDisplayBounds(id).origin
         var info: [String: Any] = [
             "id": key, "name": name ?? (virtual ? "TailRemote Display" : "Display"),
+            "x": Int(origin.x), "y": Int(origin.y),
             "width": swap ? mode.height : mode.width, "height": swap ? mode.width : mode.height,
             "pixelWidth": swap ? mode.pixelHeight : mode.pixelWidth,
             "pixelHeight": swap ? mode.pixelWidth : mode.pixelHeight, "refreshRate": mode.refreshRate,
