@@ -115,6 +115,63 @@ static void advance_audio_time(tailrtc_sctp_t *peer, session_cb_state_t *state, 
     CHECK(atomic_load(&state->dc_msg_count) == count + 1);
 }
 
+typedef struct {
+    uint32_t ts;
+    size_t len;
+    uint8_t first;
+} heard_t;
+static heard_t heard[8];
+static atomic_int heard_count;
+
+static void on_peer_audio(void *ud, const uint8_t *opus, size_t len, uint32_t ts)
+{
+    (void)ud;
+    int n = atomic_load(&heard_count);
+    if (n < 8) heard[n] = (heard_t){ts, len, opus[0]};
+    atomic_store(&heard_count, n + 1);
+}
+
+/* Sends one RTP packet and returns how many Opus packets the session handed over. */
+static int speak(peer_udp_ctx_t *peer, tailrtc_srtp_t *srtp, uint8_t first, uint8_t pt, uint16_t seq,
+                 uint32_t ts, const uint8_t *body, size_t body_len, int tamper)
+{
+    uint8_t pkt[256] = {first, pt};
+    tailrtc_wr_be16(pkt + 2, seq);
+    tailrtc_wr_be32(pkt + 4, ts);
+    tailrtc_wr_be32(pkt + 8, 0x4D494331u);
+    memcpy(pkt + 12, body, body_len);
+    int len = (int)(12u + body_len);
+    CHECK(tailrtc_srtp_protect_rtp(srtp, pkt, &len, sizeof(pkt)) == 0);
+    if (tamper) pkt[13] ^= 1u;
+    atomic_store(&heard_count, 0);
+    CHECK(peer_dtls_send(peer, pkt, (size_t)len) == len);
+    test_usleep(40000);
+    return atomic_load(&heard_count);
+}
+
+static void check_peer_audio(peer_udp_ctx_t *peer, tailrtc_srtp_t *srtp)
+{
+    const uint8_t opus[] = {0x78, 1, 2, 3};
+    CHECK(speak(peer, srtp, 0x80, 111, 1, 960, opus, sizeof(opus), 0) == 1);
+    CHECK(heard[0].ts == 960 && heard[0].len == 4 && heard[0].first == 0x78);
+    CHECK(speak(peer, srtp, 0x80, 111, 2, 1920, opus, sizeof(opus), 1) == 0);
+    CHECK(speak(peer, srtp, 0x80, 96, 3, 1920, opus, sizeof(opus), 0) == 0);
+
+    /* 960 samples back, 3 bytes, then the primary */
+    const uint8_t red[] = {0x80 | 111, 0x0F, 0x00, 3, 111, 0x70, 9, 9, 0x78, 8};
+    CHECK(speak(peer, srtp, 0x80, 63, 4, 3840, red, sizeof(red), 0) == 2);
+    CHECK(heard[0].ts == 2880 && heard[0].len == 3 && heard[0].first == 0x70);
+    CHECK(heard[1].ts == 3840 && heard[1].len == 2 && heard[1].first == 0x78);
+    const uint8_t overlong[] = {0x80 | 111, 0x0F, 0x03, 0xFF, 111, 0x70};
+    CHECK(speak(peer, srtp, 0x80, 63, 5, 4800, overlong, sizeof(overlong), 0) == 0);
+    const uint8_t unterminated[] = {0x80 | 111, 0x0F, 0x00, 3};
+    CHECK(speak(peer, srtp, 0x80, 63, 6, 4800, unterminated, sizeof(unterminated), 0) == 0);
+
+    const uint8_t extended[] = {0xBE, 0xDE, 0, 1, 0x10, 0xFF, 0, 0, 0x78, 5, 0, 2};
+    CHECK(speak(peer, srtp, 0xB0, 111, 7, 5760, extended, sizeof(extended), 0) == 1);
+    CHECK(heard[0].len == 2 && heard[0].first == 0x78);
+}
+
 void run_m3_audio_renegotiation_and_dc_scenario(void)
 {
     session_cb_state_t cb_state;
@@ -134,6 +191,7 @@ void run_m3_audio_renegotiation_and_dc_scenario(void)
     cfg.on_disconnected = on_disconnected_cb;
     cfg.on_datachannel_open = on_dc_open_session_cb;
     cfg.on_datachannel_message = on_audio_message;
+    cfg.on_audio_packet = on_peer_audio;
     cfg.max_bitrate_bps = 10000000u;
     cfg.mtu = 1200u;
 
@@ -495,6 +553,25 @@ void run_m3_audio_renegotiation_and_dc_scenario(void)
     test_usleep(30000);
     tailrtc_get_stats(rtc, &st);
     CHECK(st.audio_packets_sent == sent_before_disable);
+    const uint8_t refused[] = {0x78, 1};
+    CHECK(speak(&pctx, peer_srtp, 0x80, 111, 0, 0, refused, sizeof(refused), 0) == 0);
+
+    /* Part D: the peer's own audio, with and without system audio going back */
+    memcpy(pair, "111/111", 7);
+    char *direction = strstr(strstr(audio_offer_sdp, "m=audio"), "a=recvonly");
+    CHECK(direction != NULL);
+    memcpy(direction, "a=sendonly", 10);
+    CHECK(tailrtc_renegotiate_offer(rtc, audio_offer_sdp, host_ips, 1, answer_sdp, sizeof(answer_sdp)) == 0);
+    CHECK(strstr(answer_sdp, "SAVPF 63 111\r\n") != NULL);
+    CHECK(strstr(strstr(answer_sdp, "m=audio"), "a=recvonly\r\n") != NULL);
+    tailrtc_get_stats(rtc, &st);
+    CHECK(st.audio_enabled == 0);
+    check_peer_audio(&pctx, peer_srtp);
+    memcpy(direction, "a=sendrecv", 10);
+    CHECK(tailrtc_renegotiate_offer(rtc, audio_offer_sdp, host_ips, 1, answer_sdp, sizeof(answer_sdp)) == 0);
+    CHECK(strstr(strstr(answer_sdp, "m=audio"), "a=sendrecv\r\n") != NULL);
+    tailrtc_get_stats(rtc, &st);
+    CHECK(st.audio_enabled == 1);
 
     tailrtc_sctp_destroy(peer_sctp);
     tailrtc_destroy(rtc);

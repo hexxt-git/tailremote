@@ -47,6 +47,7 @@ final class TailRTCCallbackBox: @unchecked Sendable {
 
 final class TailRTCSession: @unchecked Sendable {
     let useSystemAudioCapture: Bool
+    let microphoneID = UUID()
     @MainActor var hasAudio: Bool = false
 
     @MainActor var onConnected: (() -> Void)?
@@ -243,6 +244,14 @@ final class TailRTCSession: @unchecked Sendable {
                 defer { session.releaseInboundDCBudget(bytes: len) }
                 session.handleDataChannelMessageFromC(payload)
             }
+        }
+        cfg.on_audio_packet = { userData, opus, len, timestamp in
+            guard let userData, let opus else { return }
+            let box = Unmanaged<TailRTCCallbackBox>.fromOpaque(userData).takeUnretainedValue()
+            guard let session = box.session, session.inputSession != nil else { return }
+            MicrophoneOutput.shared.receive(
+                UnsafeRawBufferPointer(start: opus, count: len), timestamp: timestamp, from: session.microphoneID
+            )
         }
         cfg.max_bitrate_bps = 25_000_000
         cfg.min_bitrate_bps = 300_000
@@ -780,6 +789,7 @@ final class TailRTCSession: @unchecked Sendable {
         if let activeRTC {
             tailrtc_destroy(activeRTC)
         }
+        MicrophoneOutput.shared.release(microphoneID)
         if let ptr = callbackBoxPtr {
             callbackBoxPtr = nil
             callbackBox = nil

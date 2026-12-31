@@ -13,6 +13,13 @@ final class PlatformTransfer {
     }
 
     nonisolated static let maxClipboardTextBytes = 2 * 1024 * 1024
+    nonisolated static let maxClipboardImageBytes = 64 * 1024 * 1024
+    nonisolated static let maxImagePixels = 60_000_000
+    nonisolated static let minFreeDiskBytes: Int64 = 512 * 1024 * 1024
+    private static let maxImageExports = 3
+    private nonisolated static var clipboardDirectory: URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("TailRemoteClipboard", isDirectory: true)
+    }
     nonisolated static let maxRelativePathDepth = 32
     nonisolated static let maxRelativePathBytes = 1024
     nonisolated static let maxSegmentBytes = 255
@@ -27,6 +34,7 @@ final class PlatformTransfer {
     private var lastChangeCount = NSPasteboard.general.changeCount
     private var downloads: [String: DownloadEntry] = [:]
     private var downloadOrder: [String] = []
+    private var imageExports: [String] = []
     private struct DirReservationEntry {
         let resolved: String
         var lastUsed: TimeInterval
@@ -332,24 +340,82 @@ final class PlatformTransfer {
         return items
     }
 
-    func writeClipboardFiles(_ items: [ResolvedClipboardFile]) {
+    func writeClipboardFiles(_ items: [ResolvedClipboardFile]) async {
         guard !items.isEmpty else { return }
+        var image: [NSPasteboard.PasteboardType: Data] = [:]
+        if items.count == 1, items[0].isRegularFile {
+            let url = items[0].url
+            image = await Task.detached(priority: .userInitiated) { Self.imageRepresentations(of: url) }.value
+        }
         let pb = pasteboard
         pb.clearContents()
-        // For a single PNG/JPEG screenshot, also place image representation so chat/design apps paste inline.
-        if items.count == 1, items[0].isRegularFile,
-           ["png", "jpg", "jpeg", "webp", "gif"].contains(items[0].url.pathExtension.lowercased()),
-           let image = NSImage(contentsOf: items[0].url) {
-            pb.writeObjects([image, items[0].url as NSURL])
-        } else {
+        if image.isEmpty {
             pb.writeObjects(items.map { $0.url as NSURL })
+        } else {
+            // One item in several formats: as two items, some apps would paste the picture twice.
+            let item = NSPasteboardItem()
+            item.setString(items[0].url.absoluteString, forType: .fileURL)
+            for (type, data) in image { item.setData(data, forType: type) }
+            pb.writeObjects([item])
         }
         lastChangeCount = pb.changeCount
     }
 
-    func setClipboardFiles(_ filenames: [String]) throws {
+    func setClipboardFiles(_ filenames: [String]) async throws {
         let items = try resolveClipboardFiles(filenames)
-        writeClipboardFiles(items)
+        await writeClipboardFiles(items)
+    }
+
+    /// The picture itself, for apps that accept images but not files. Empty for anything else.
+    nonisolated static func imageRepresentations(of url: URL) -> [NSPasteboard.PasteboardType: Data] {
+        guard UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true,
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              isUsableImage(source),
+              let tiff = NSImage(contentsOf: url)?.tiffRepresentation(using: .lzw, factor: 0) else { return [:] }
+        var result: [NSPasteboard.PasteboardType: Data] = [.tiff: tiff]
+        if CGImageSourceGetType(source) as String? == UTType.png.identifier, let png = try? Data(contentsOf: url) {
+            result[.png] = png
+        }
+        return result
+    }
+
+    private nonisolated static func isUsableImage(_ source: CGImageSource) -> Bool {
+        guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int else { return false }
+        return width > 0 && height > 0 && width <= maxImagePixels / height
+    }
+
+    /// Saves a picture copied on this Mac as a PNG the viewer can download.
+    nonisolated static func writeImageExport(_ data: Data) -> URL? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), isUsableImage(source) else { return nil }
+        let png: Data
+        if CGImageSourceGetType(source) as String? == UTType.png.identifier {
+            png = data
+        } else {
+            guard let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+                  let encoded = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { return nil }
+            png = encoded
+        }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        let dir = clipboardDirectory.appendingPathComponent("export-\(UUID().uuidString)", isDirectory: true)
+        let url = dir.appendingPathComponent("Image-\(formatter.string(from: Date())).png")
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try png.write(to: url)
+            return url
+        } catch {
+            try? FileManager.default.removeItem(at: dir)
+            return nil
+        }
+    }
+
+    nonisolated static func hasRoom(for bytes: Int64, in directory: URL) -> Bool {
+        guard let free = try? directory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+            .volumeAvailableCapacityForImportantUsage, free > 0 else { return true }
+        return bytes <= free - minFreeDiskBytes
     }
 
     private nonisolated func resolveOrReserveTopDir(
@@ -556,7 +622,6 @@ final class PlatformTransfer {
            !urls.isEmpty {
             let maxClipboardExportFiles = 16
             let maxScanUrls = 64
-            let maxDownloadEntries = 64
             var exported: [(token: String, entry: DownloadEntry)] = []
             for url in urls.prefix(maxScanUrls) {
                 if exported.count >= maxClipboardExportFiles { break }
@@ -570,24 +635,7 @@ final class PlatformTransfer {
                 }
             }
             if !exported.isEmpty {
-                for item in exported {
-                    while downloadOrder.count >= maxDownloadEntries {
-                        let oldest = downloadOrder.removeFirst()
-                        downloads.removeValue(forKey: oldest)
-                    }
-                    downloads[item.token] = item.entry
-                    downloadOrder.append(item.token)
-                }
-                let records = exported.map { item in
-                    BinaryControlFrame.ClipboardFileRecord(
-                        size: UInt64(max(0, item.entry.size)),
-                        token: item.token,
-                        name: item.entry.name
-                    )
-                }
-                if let frame = BinaryControlFrame.encodeClipboardFiles(records) {
-                    onClipboardEvent?(frame)
-                }
+                offerDownloads(exported)
                 return
             }
         }
@@ -602,6 +650,8 @@ final class PlatformTransfer {
         let hasNonEmptyText = text.map { !$0.isEmpty } ?? false
         if hasImageOrAttachment || htmlHasMedia || (!types.isEmpty && !hasNonEmptyText) {
             onClipboardEvent?(BinaryControlFrame.encodeClipboardRich())
+            // Text with a picture beside it, such as spreadsheet cells, is not a copied image.
+            if hasImageOrAttachment, !hasNonEmptyText { exportImage(from: pb, changeCount: current) }
             return
         }
 
@@ -614,8 +664,49 @@ final class PlatformTransfer {
         }
     }
 
+    private func offerDownloads(_ items: [(token: String, entry: DownloadEntry)]) {
+        for item in items {
+            while downloadOrder.count >= 64 {
+                downloads.removeValue(forKey: downloadOrder.removeFirst())
+            }
+            downloads[item.token] = item.entry
+            downloadOrder.append(item.token)
+        }
+        let records = items.map { item in
+            BinaryControlFrame.ClipboardFileRecord(
+                size: UInt64(max(0, item.entry.size)),
+                token: item.token,
+                name: item.entry.name
+            )
+        }
+        if let frame = BinaryControlFrame.encodeClipboardFiles(records) {
+            onClipboardEvent?(frame)
+        }
+    }
+
+    private func exportImage(from pb: NSPasteboard, changeCount: Int) {
+        guard let type = pb.availableType(from: [.png, .tiff, .init(UTType.jpeg.identifier), .init(UTType.heic.identifier)]),
+              let data = pb.data(forType: type), data.count <= Self.maxClipboardImageBytes else { return }
+        Task { [weak self] in
+            guard let url = await Task.detached(priority: .utility, operation: { Self.writeImageExport(data) }).value else { return }
+            guard let self, self.lastChangeCount == changeCount,
+                  let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize else {
+                try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+                return
+            }
+            while self.imageExports.count >= Self.maxImageExports {
+                if let old = self.downloads.removeValue(forKey: self.imageExports.removeFirst()) {
+                    try? FileManager.default.removeItem(at: old.url.deletingLastPathComponent())
+                }
+            }
+            let token = UUID().uuidString
+            self.imageExports.append(token)
+            self.offerDownloads([(token, DownloadEntry(url: url, name: url.lastPathComponent, size: Int64(size)))])
+        }
+    }
+
     private nonisolated static func pruneOldClipboardFiles() {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("TailRemoteClipboard", isDirectory: true)
+        let dir = clipboardDirectory
         guard let items = try? FileManager.default.contentsOfDirectory(
             at: dir, includingPropertiesForKeys: [.contentModificationDateKey], options: .skipsHiddenFiles
         ) else { return }

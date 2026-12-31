@@ -403,6 +403,19 @@ int main(void)
     CHECK(strstr(answer, "a=fmtp:111 minptime=10;useinbandfec=1;stereo=1;sprop-stereo=1\r\n") != NULL);
     CHECK(strstr(answer, "a=ssrc:1431660134 cname:tailrtc\r\n") != NULL);
 
+    /* Peer audio: accepted only when asked for, and announced as an SSRC only when sending too */
+    offer.msections[offer.audio_mline_idx].direction = TAILRTC_DIR_SENDRECV;
+    CHECK(tailrtc_sdp_generate_answer(&ap, answer, sizeof(answer)) == 0);
+    CHECK(strstr(answer, "a=sendrecv\r\n") == NULL);
+    ap.receive_audio = 1;
+    CHECK(tailrtc_sdp_generate_answer(&ap, answer, sizeof(answer)) == 0);
+    CHECK(strstr(answer, "a=sendrecv\r\n") != NULL && strstr(answer, " system-audio\r\n") != NULL);
+    offer.msections[offer.audio_mline_idx].direction = TAILRTC_DIR_SENDONLY;
+    CHECK(tailrtc_sdp_generate_answer(&ap, answer, sizeof(answer)) == 0);
+    CHECK(strstr(answer, "a=recvonly\r\n") != NULL && strstr(answer, " system-audio\r\n") == NULL);
+    CHECK(strstr(answer, "a=group:BUNDLE 0 1 2\r\n") != NULL);
+    ap.receive_audio = 0;
+
     /* P1-1: a=inactive (and a=sendonly) audio offer -> a=inactive answer (non-zero port) + has_audio == 0 */
     const char *inactive_audio_offer =
         "v=0\r\n"

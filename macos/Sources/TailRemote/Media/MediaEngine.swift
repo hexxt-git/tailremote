@@ -150,6 +150,9 @@ final class MediaEngine {
 
     init(backend: TailRTCBackend = TailRTCBackend(useSystemAudioCapture: true)) {
         self.backend = backend
+        MicrophoneOutput.shared.watchStatus { status in
+            Task { @MainActor [weak self] in self?.broadcast("microphone-" + status.rawValue) }
+        }
     }
 
     var supportedCodecs: [String] { backend.supportedCodecs }

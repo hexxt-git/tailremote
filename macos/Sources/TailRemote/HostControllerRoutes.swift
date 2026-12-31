@@ -3,6 +3,9 @@ import ApplicationServices
 
 extension HostController {
     private static let supportedFrameRates = [30, 60, 90, 120]
+    /// Explained in web/compat.js. Raise `minClient` only when older viewers would break.
+    private static let protocolInfo = ["version": 1, "minClient": 0]
+    private static let features = ["relativeMouse", "focusedPaste", "windowFill"]
 
     static func normalizeClientIP(_ raw: String?) -> String? {
         guard let raw else { return nil }
@@ -63,12 +66,15 @@ extension HostController {
         var status: [String: Any] = [
             "name": deviceName,
             "platform": "macos",
+            "protocol": Self.protocolInfo,
+            "features": Self.features,
             "url": access?.url.absoluteString as Any,
             "sameDevice": isSameDeviceRequest(req),
             "networkError": networkError as Any, "displayError": displayError as Any,
             "screenRecording": system.screenRecording,
             "accessibility": AXIsProcessTrusted(),
             "stylus": true,
+            "microphone": MicrophoneOutput.shared.status.rawValue,
             "launchAtLogin": system.launchAtLogin,
             "connections": media.sessionCount, "sessions": sessions,
             "displays": displays.list(),
@@ -373,7 +379,7 @@ extension HostController {
                 displayID: displayID
             ) { [weak self] in
                 guard let self else { return false }
-                self.transfer.writeClipboardFiles(resolved)
+                await self.transfer.writeClipboardFiles(resolved)
                 return await self.pasteAtAction(normX, normY, displayID)
             }
             if result.pending {
@@ -381,8 +387,12 @@ extension HostController {
             }
             return ["pasted": result.pasted, "dropped": result.dropped]
         }
-        try transfer.setClipboardFiles(files)
-        return [:] as [String: String]
+        try await transfer.setClipboardFiles(files)
+        guard let expected = JSONObject.int(payload, "focusPid") else { return [:] as [String: String] }
+        // Pastes only where the viewer said it would. Otherwise the files wait on the clipboard.
+        guard let app = await focusedApp() else { return ["pasted": false] }
+        let pasted = Int(app.pid) == expected ? await pasteFocusedAction() : false
+        return ["pasted": pasted, "focus": app.jsonObject] as [String: Any]
     }
 
     private func runDisplayMutation(_ body: () async throws -> Void) async throws {

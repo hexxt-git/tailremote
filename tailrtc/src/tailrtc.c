@@ -226,6 +226,7 @@ tailrtc_t *tailrtc_create(const tailrtc_config_t *config)
     atomic_init(&rtc->video_enabled, 0);
     atomic_init(&rtc->audio_enabled, 0);
     atomic_init(&rtc->audio_pts, 0);
+    atomic_init(&rtc->audio_rx_pts, 0);
     atomic_init(&rtc->audio_stereo, 0);
     rtc->sdp_version = 2u;
     atomic_init(&rtc->stop_flag, 0);
@@ -478,12 +479,20 @@ static int generate_session_answer(const tailrtc_t *rtc,
     ap.rtx_ssrc = rtc->rtx_ssrc;
     ap.audio_ssrc = rtc->audio_ssrc;
     ap.accept_audio = accept_audio;
+    ap.receive_audio = rtc->config.on_audio_packet && tailrtc_sdp_audio_receive_enabled(offer);
     ap.accept_application = accept_application;
     ap.sdp_version = rtc->sdp_version;
     ap.local_port = rtc->local_port;
     ap.host_ips = host_ips;
     ap.host_ip_count = host_ip_count;
     return tailrtc_sdp_generate_answer(&ap, answer_buf, answer_cap);
+}
+
+static void set_audio_receive(tailrtc_t *rtc, const tailrtc_sdp_offer_t *offer)
+{
+    int receive = rtc->config.on_audio_packet && tailrtc_sdp_audio_receive_enabled(offer);
+    uint16_t pts = receive ? (uint16_t)(offer->audio_pt | (offer->audio_red_pt << 8)) : 0u;
+    atomic_store_explicit(&rtc->audio_rx_pts, pts, memory_order_release);
 }
 
 int tailrtc_handle_offer(tailrtc_t *rtc,
@@ -567,6 +576,7 @@ int tailrtc_handle_offer(tailrtc_t *rtc,
         atomic_store_explicit(&rtc->audio_stereo, rtc->offer.audio_stereo, memory_order_release);
         atomic_store_explicit(&rtc->audio_enabled, 1, memory_order_release);
     }
+    set_audio_receive(rtc, &rtc->offer);
 
     if (rtc->sctp) {
         tailrtc_sctp_destroy(rtc->sctp);
@@ -720,6 +730,7 @@ int tailrtc_renegotiate_offer(tailrtc_t *rtc,
         atomic_store_explicit(&rtc->audio_pts, 0u, memory_order_release);
         atomic_store_explicit(&rtc->audio_stereo, 0, memory_order_release);
     }
+    set_audio_receive(rtc, &new_offer);
 
     return 0;
 }

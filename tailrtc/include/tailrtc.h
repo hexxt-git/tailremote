@@ -27,6 +27,9 @@ typedef struct tailrtc_config_s {
     uint32_t min_bitrate_bps;
     uint16_t mtu;
     int tailscale_only; /* 0 = allow any peer (direct/loopback), 1 = Tailscale CGNAT/ULA only */
+    /* Opus packets from the peer's audio track, on the I/O thread. NULL refuses peer audio.
+     * RED copies arrive oldest first, so a timestamp can repeat. */
+    void (*on_audio_packet)(void *user_data, const uint8_t *opus, size_t len, uint32_t rtp_ts_48khz);
 } tailrtc_config_t;
 
 typedef struct tailrtc_video_frame_s {

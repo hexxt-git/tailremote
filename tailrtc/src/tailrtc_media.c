@@ -388,6 +388,58 @@ void tailrtc_handle_rtcp_packet(tailrtc_t *rtc, uint8_t *rx_buf, size_t len)
     }
 }
 
+/* Peer audio (RFC 3550 header, RFC 2198 redundancy). Only authenticated packets reach the callback. */
+void tailrtc_handle_rtp_packet(tailrtc_t *rtc, uint8_t *rx_buf, size_t len)
+{
+    uint16_t pts = atomic_load_explicit(&rtc->audio_rx_pts, memory_order_acquire);
+    uint8_t opus = (uint8_t)pts;
+    uint8_t red = (uint8_t)(pts >> 8);
+    uint8_t pt = rx_buf[1] & 0x7Fu;
+    tailrtc_srtp_t *srtp = atomic_load_explicit(&rtc->srtp, memory_order_acquire);
+    int rtp_len = (int)len;
+    if (!pts || !srtp || (pt != opus && (!red || pt != red)) ||
+        tailrtc_srtp_unprotect_rtp(srtp, rx_buf, &rtp_len) != 0) {
+        return;
+    }
+
+    size_t end = (size_t)rtp_len;
+    size_t pos = 12u + 4u * (rx_buf[0] & 0x0Fu);
+    if (rx_buf[0] & 0x10u) {
+        if (pos + 4u > end) return;
+        pos += 4u + 4u * (size_t)tailrtc_rd_be16(rx_buf + pos + 2u);
+    }
+    if (pos >= end) return;
+    if (rx_buf[0] & 0x20u) {
+        size_t padding = rx_buf[end - 1u];
+        if (padding == 0 || padding >= end - pos) return;
+        end -= padding;
+    }
+
+    uint32_t ts = tailrtc_rd_be32(rx_buf + 4);
+    void *user = rtc->config.user_data;
+    if (pt == opus) {
+        if (end - pos <= TAILRTC_AUDIO_MAX_PAYLOAD) rtc->config.on_audio_packet(user, rx_buf + pos, end - pos, ts);
+        return;
+    }
+
+    size_t last = pos;
+    while (last < end && (rx_buf[last] & 0x80u)) last += 4u;
+    if (last >= end) return;
+    size_t data = last + 1u;
+    for (; pos < last; pos += 4u) {
+        uint32_t header = tailrtc_rd_be32(rx_buf + pos);
+        size_t block = header & 0x3FFu;
+        if (block > end - data) return;
+        if (block && ((header >> 24) & 0x7Fu) == opus) {
+            rtc->config.on_audio_packet(user, rx_buf + data, block, ts - ((header >> 10) & 0x3FFFu));
+        }
+        data += block;
+    }
+    if (data < end && end - data <= TAILRTC_AUDIO_MAX_PAYLOAD && rx_buf[last] == opus) {
+        rtc->config.on_audio_packet(user, rx_buf + data, end - data, ts);
+    }
+}
+
 static uint16_t build_audio_rtp(tailrtc_t *rtc, const tailrtc_audio_slot_t *slot,
                                 uint16_t pts, uint64_t now_us, uint8_t *pkt)
 {

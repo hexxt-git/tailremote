@@ -215,6 +215,44 @@ final class BinaryInputTests: XCTestCase {
         XCTAssertNil(BinaryInputFrame.decode(Data(#"{"type":"text","text":"abc"}"#.utf8)))
     }
 
+    private static func makeLookFrame(dx: Float, dy: Float, mods: UInt8 = 0) -> Data {
+        var data = Data([0x40, mods])
+        for value in [dx, dy] { withUnsafeBytes(of: value.bitPattern.littleEndian) { data.append(contentsOf: $0) } }
+        return data
+    }
+
+    func testDecodeLookRejectsBadFrames() {
+        XCTAssertEqual(BinaryInputFrame.decode(Self.makeLookFrame(dx: 0.25, dy: -0.5, mods: 1)), .look(modifiers: 1, dx: 0.25, dy: -0.5))
+        XCTAssertNil(BinaryInputFrame.decode(Self.makeLookFrame(dx: .nan, dy: 0)))
+        XCTAssertNil(BinaryInputFrame.decode(Self.makeLookFrame(dx: 0, dy: 1000)))
+        XCTAssertNil(BinaryInputFrame.decode(Self.makeLookFrame(dx: 0, dy: 0).dropLast()))
+    }
+
+    @MainActor
+    func testLookKeepsItsDeltaAtTheEdgeAndWhileAButtonIsHeld() {
+        var posted: [CGEvent] = []
+        let session = PlatformInputSession(bounds: CGRect(x: 0, y: 0, width: 1000, height: 1000)) { posted.append($0) }
+        session.handleDirect(Self.makeMoveFrame(x: 0xFFFF, y: 0x8000, seq: 1))
+        session.handleDirect(Self.makeLookFrame(dx: 0.1, dy: 0))
+        XCTAssertEqual(posted.last?.type, .mouseMoved)
+        XCTAssertEqual(posted.last?.location.x ?? 0, 999, accuracy: 0.5)
+        XCTAssertEqual(posted.last?.getIntegerValueField(.mouseEventDeltaX), 100)
+
+        session.handleDirect(Self.makeButtonFrame(down: true, button: 0, x: 0x8000, y: 0x8000, seq: 2))
+        session.handleDirect(Self.makeLookFrame(dx: -0.05, dy: 0.02))
+        XCTAssertEqual(posted.last?.type, .leftMouseDragged)
+        XCTAssertEqual(posted.last?.getIntegerValueField(.mouseEventDeltaX), -50)
+        XCTAssertEqual(posted.last?.getIntegerValueField(.mouseEventDeltaY), 20)
+    }
+
+    @MainActor
+    func testSlowLookAddsUpInsteadOfRoundingAway() {
+        var posted: [CGEvent] = []
+        let session = PlatformInputSession(bounds: CGRect(x: 0, y: 0, width: 1000, height: 1000)) { posted.append($0) }
+        for _ in 0..<9 { session.handleDirect(Self.makeLookFrame(dx: 0.0004, dy: 0)) }
+        XCTAssertEqual(posted.map { $0.getIntegerValueField(.mouseEventDeltaX) }, [1, 1, 1])
+    }
+
     @MainActor
     func testStaleMoveRejectedWhileButtonHeld() {
         var posted: [CGEvent] = []

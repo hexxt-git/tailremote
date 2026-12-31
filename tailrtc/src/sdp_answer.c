@@ -156,6 +156,16 @@ int tailrtc_sdp_audio_send_enabled(const tailrtc_sdp_offer_t *offer)
     return (adir == TAILRTC_DIR_RECVONLY || adir == TAILRTC_DIR_SENDRECV) ? 1 : 0;
 }
 
+int tailrtc_sdp_audio_receive_enabled(const tailrtc_sdp_offer_t *offer)
+{
+    if (!offer || offer->audio_pt == 0 || offer->audio_mline_idx < 0 ||
+        (size_t)offer->audio_mline_idx >= offer->msection_count) {
+        return 0;
+    }
+    tailrtc_sdp_dir_t adir = offer->msections[offer->audio_mline_idx].direction;
+    return (adir == TAILRTC_DIR_SENDONLY || adir == TAILRTC_DIR_SENDRECV) ? 1 : 0;
+}
+
 static int append_fmt(char *buf, size_t cap, size_t *pos, const char *fmt, ...)
 {
     va_list ap;
@@ -255,8 +265,10 @@ int tailrtc_sdp_generate_answer(const tailrtc_sdp_answer_params_t *params,
             audio_is_inactive_offer = 1;
         }
     }
-    int accept_audio = (params->accept_audio && params->audio_ssrc != 0 &&
-                        tailrtc_sdp_audio_send_enabled(offer));
+    int send_audio = (params->accept_audio && params->audio_ssrc != 0 &&
+                      tailrtc_sdp_audio_send_enabled(offer));
+    int receive_audio = params->receive_audio && tailrtc_sdp_audio_receive_enabled(offer);
+    int accept_audio = send_audio || receive_audio;
     int accept_app = (params->accept_application && offer->has_application &&
                       offer->app_mline_idx >= 0);
     uint8_t vpt = offer->video_pt ? offer->video_pt : offer->h264_pt;
@@ -453,30 +465,35 @@ int tailrtc_sdp_generate_answer(const tailrtc_sdp_answer_params_t *params,
                 return -1;
             }
         } else if ((int)i == offer->audio_mline_idx && accept_audio) {
-            char red_fmt[8] = "";
-            if (offer->audio_red_pt) snprintf(red_fmt, sizeof(red_fmt), " %u", offer->audio_red_pt);
+            /* The peer sends with the first codec listed, so RED goes first to protect its audio. */
+            char formats[12];
+            if (!offer->audio_red_pt) snprintf(formats, sizeof(formats), "%u", offer->audio_pt);
+            else if (receive_audio) snprintf(formats, sizeof(formats), "%u %u", offer->audio_red_pt, offer->audio_pt);
+            else snprintf(formats, sizeof(formats), "%u %u", offer->audio_pt, offer->audio_red_pt);
             char afmtp[sizeof(offer->audio_fmtp) + 48];
             format_opus_fmtp(offer->audio_fmtp, afmtp, sizeof(afmtp));
             if (append_fmt(out_buf, out_cap, &pos,
-                           "m=audio %u UDP/TLS/RTP/SAVPF %u%s\r\n",
-                           (unsigned)answer_port,
-                           (unsigned)offer->audio_pt, red_fmt) != 0 ||
+                           "m=audio %u UDP/TLS/RTP/SAVPF %s\r\n",
+                           (unsigned)answer_port, formats) != 0 ||
                 append_msection_transport(out_buf, out_cap, &pos, params,
                                           primary_addr_type, primary_ip, answer_port,
                                           setup_str, offer->audio_mid, 1) != 0 ||
                 append_fmt(out_buf, out_cap, &pos,
-                           "a=sendonly\r\n"
-                           "a=msid:desktop-video system-audio\r\n"
+                           "a=%s\r\n"
+                           "%s"
                            "a=rtcp-mux\r\n"
                            "a=rtpmap:%u opus/48000/2\r\n"
-                           "a=fmtp:%u %s\r\n"
+                           "a=fmtp:%u %s\r\n",
+                           !receive_audio ? "sendonly" : send_audio ? "sendrecv" : "recvonly",
+                           send_audio ? "a=msid:desktop-video system-audio\r\n" : "",
+                           (unsigned)offer->audio_pt,
+                           (unsigned)offer->audio_pt,
+                           afmtp) != 0 ||
+                (send_audio && append_fmt(out_buf, out_cap, &pos,
                            "a=ssrc:%u cname:tailrtc\r\n"
                            "a=ssrc:%u msid:desktop-video system-audio\r\n",
-                           (unsigned)offer->audio_pt,
-                           (unsigned)offer->audio_pt,
-                           afmtp,
                            (unsigned)params->audio_ssrc,
-                           (unsigned)params->audio_ssrc) != 0 ||
+                           (unsigned)params->audio_ssrc) != 0) ||
                 (offer->audio_red_pt && append_fmt(out_buf, out_cap, &pos,
                            "a=rtpmap:%u red/48000/2\r\na=fmtp:%u %u/%u\r\n",
                            offer->audio_red_pt, offer->audio_red_pt,

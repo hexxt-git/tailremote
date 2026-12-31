@@ -549,15 +549,23 @@ final class DropTargetProbe {
             frontmostPID: {
                 NSWorkspace.shared.frontmostApplication?.processIdentifier
             },
-            postPasteShortcut: {
-                await Self.postCommandVPasteEvents(
-                    makeKeyEvent: { key, down in
-                        CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: down)
-                    },
-                    post: { event in
-                        event.post(tap: .cghidEventTap)
-                    }
-                )
+            postPasteShortcut: { await Self.postCommandV(source) }
+        )
+    }
+
+    /// Sends `⌘V` to whichever app has the keyboard, without clicking anything.
+    static func pasteIntoFocusedApp() async -> Bool {
+        guard CGPreflightPostEventAccess() else { return false }
+        return await postCommandV(CGEventSource(stateID: .privateState) ?? CGEventSource(stateID: .hidSystemState))
+    }
+
+    private static func postCommandV(_ source: CGEventSource?) async -> Bool {
+        await postCommandVPasteEvents(
+            makeKeyEvent: { key, down in
+                CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: down)
+            },
+            post: { event in
+                event.post(tap: .cghidEventTap)
             }
         )
     }

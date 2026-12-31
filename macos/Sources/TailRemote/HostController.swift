@@ -27,6 +27,8 @@ final class HostController {
         guard let self else { return false }
         return await self.dropProbe.pasteAt(normX: normX, normY: normY, displayID: displayID)
     }
+    var focusedApp: @MainActor () async -> FocusedApp? = { await FocusedApp.current() }
+    var pasteFocusedAction: @MainActor () async -> Bool = { await DropTargetProbe.pasteIntoFocusedApp() }
     var deviceName: String { Host.current().localizedName ?? "Mac" }
     var access: TSAccess?
     private(set) var retainsRemoteOrigin = false
@@ -318,6 +320,17 @@ final class HostController {
                 response = stats
             case ("GET", "/api/drop-target"), ("POST", "/api/drop-target"):
                 response = try await handleDropTarget(req)
+            case ("GET", "/api/focused-app"):
+                guard let app = await focusedApp() else { throw PlatformError("No app is focused.", status: 409) }
+                response = app.jsonObject
+            case ("POST", "/api/window"):
+                let body = try JSONObject.decode(req.body)
+                guard let action = (body["action"] as? String).flatMap(WindowControl.Action.init(rawValue:)) else {
+                    throw PlatformError("Unknown window action.", status: 400)
+                }
+                guard let app = await focusedApp() else { throw PlatformError("No window to resize.", status: 409) }
+                try await WindowControl.shared.perform(action, pid: app.pid, visible: WindowControl.visibleFrames())
+                response = [:] as [String: String]
             case ("POST", "/api/clipboard"):
                 response = try await handleClipboardPost(req)
             case ("POST", "/api/displays"):

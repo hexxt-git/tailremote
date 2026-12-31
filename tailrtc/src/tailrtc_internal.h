@@ -132,6 +132,7 @@ typedef struct tailrtc_sdp_answer_params_s {
     uint32_t rtx_ssrc;
     uint32_t audio_ssrc;
     int accept_audio;
+    int receive_audio;
     int accept_application;
     uint32_t sdp_version;
     uint16_t local_port;
@@ -142,6 +143,7 @@ typedef struct tailrtc_sdp_answer_params_s {
 int tailrtc_sdp_parse_offer(const char *sdp, tailrtc_sdp_offer_t *out);
 int tailrtc_sdp_parse_offer_ex(const char *sdp, const char *preferred_codec, tailrtc_sdp_offer_t *out);
 int tailrtc_sdp_audio_send_enabled(const tailrtc_sdp_offer_t *offer);
+int tailrtc_sdp_audio_receive_enabled(const tailrtc_sdp_offer_t *offer);
 int tailrtc_sdp_generate_answer(const tailrtc_sdp_answer_params_t *params,
                                 char *out_buf,
                                 size_t out_cap);
@@ -520,6 +522,7 @@ struct tailrtc_s {
     _Atomic int video_enabled;
     _Atomic int audio_enabled;
     _Atomic uint16_t audio_pts; /* low byte Opus, high byte RED */
+    _Atomic uint16_t audio_rx_pts; /* same layout, 0 while peer audio is refused */
     uint64_t red_until_us;
     uint32_t prev_audio_ts;
     uint16_t prev_audio_len;
@@ -634,6 +637,7 @@ int tailrtc_transport_start_io(tailrtc_t *rtc);
 int tailrtc_maybe_send_rtcp_sr(tailrtc_t *rtc);
 void tailrtc_update_playout_delay(tailrtc_t *rtc, double rtt_ms);
 void tailrtc_handle_rtcp_packet(tailrtc_t *rtc, uint8_t *rx_buf, size_t len);
+void tailrtc_handle_rtp_packet(tailrtc_t *rtc, uint8_t *rx_buf, size_t len);
 void tailrtc_drain_audio_ring(tailrtc_t *rtc);
 int tailrtc_drain_tx_slab(tailrtc_t *rtc);
 

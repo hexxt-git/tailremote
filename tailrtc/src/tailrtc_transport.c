@@ -681,6 +681,8 @@ static void *io_thread_main(void *arg)
                     handle_rx_dtls(rtc, rx_buf, (size_t)n, &from, from_len);
                 } else if (kind == TAILRTC_PKT_RTCP) {
                     tailrtc_handle_rtcp_packet(rtc, rx_buf, (size_t)n);
+                } else if (kind == TAILRTC_PKT_RTP) {
+                    tailrtc_handle_rtp_packet(rtc, rx_buf, (size_t)n);
                 }
             }
         }

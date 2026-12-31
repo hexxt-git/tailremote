@@ -421,6 +421,10 @@ actor HostHTTPServer {
             let writeThreshold = 65536
             var pending = Data()
             do {
+                if let declared = request.headers["content-length"].flatMap(Int64.init),
+                   !PlatformTransfer.hasRoom(for: declared, in: targetURL.deletingLastPathComponent()) {
+                    throw PlatformError("Not enough free space on this Mac.", status: 507)
+                }
                 while let chunk = try await request.nextBodyChunk() {
                     try await pacer.pace(bytes: chunk.count)
                     let batch: Data

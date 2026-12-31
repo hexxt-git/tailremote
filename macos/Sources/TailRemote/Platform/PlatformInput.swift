@@ -35,6 +35,19 @@ enum BinaryInputFrame: Equatable {
     case text(String)
     case magnify(phase: UInt8, hasPos: Bool, x: UInt16, y: UInt16, amount: Float)
     case pen(BinaryPenFrame)
+    /// Pointer movement without a position, in shares of the display's size. Games turn their camera with it.
+    case look(modifiers: UInt8, dx: Float, dy: Float)
+
+    /// This fork's own messages start at 0x40, away from the numbers in wire_frames.h.
+    private static let lookOp: UInt8 = 0x40
+
+    private static func decodeLook(_ raw: UnsafeRawBufferPointer) -> BinaryInputFrame? {
+        guard raw.count == 10 else { return nil }
+        let dx = Float(bitPattern: UInt32(littleEndian: raw.loadUnaligned(fromByteOffset: 2, as: UInt32.self)))
+        let dy = Float(bitPattern: UInt32(littleEndian: raw.loadUnaligned(fromByteOffset: 6, as: UInt32.self)))
+        guard dx.isFinite, dy.isFinite, abs(dx) <= 4, abs(dy) <= 4 else { return nil }
+        return .look(modifiers: raw[1], dx: dx, dy: dy)
+    }
 
     static func decode(_ data: Data) -> BinaryInputFrame? {
         data.withUnsafeBytes { decode($0) }
@@ -45,6 +58,7 @@ enum BinaryInputFrame: Equatable {
         if raw[0] == UInt8(TR_WIRE_OP_PEN) {
             return BinaryPenFrame.decode(raw).map(BinaryInputFrame.pen)
         }
+        if raw[0] == lookOp { return decodeLook(raw) }
         guard let base = raw.bindMemory(to: UInt8.self).baseAddress else { return nil }
         var parsed = tr_wire_input_t()
         guard tr_wire_parse_input(base, raw.count, &parsed) else { return nil }
@@ -128,6 +142,7 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
     private var wheelAccX: Double = 0
     private var wheelAccY: Double = 0
     private var lastWheelIsPixel: Bool?
+    private var lookRemainder = CGVector.zero
     private let stylus: PlatformStylusState
     let postEvent: (CGEvent) -> Void
     var isSecureEventInputEnabled: () -> Bool = { IsSecureEventInputEnabled() }
@@ -322,15 +337,7 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
                 postEvent: postEvent
             )
             let previousLocation = lastPointerLocation
-            let buttonNumber: Int64
-            let type: CGEventType
-            let held = inputState.buttons
-            if (held & (1 << 0)) != 0 { (buttonNumber, type) = (0, .leftMouseDragged) }
-            else if (held & (1 << 2)) != 0 { (buttonNumber, type) = (1, .rightMouseDragged) }
-            else if (held & (1 << 1)) != 0 { (buttonNumber, type) = (2, .otherMouseDragged) }
-            else if (held & (1 << 3)) != 0 { (buttonNumber, type) = (3, .otherMouseDragged) }
-            else if (held & (1 << 4)) != 0 { (buttonNumber, type) = (4, .otherMouseDragged) }
-            else { (buttonNumber, type) = (0, .mouseMoved) }
+            let (buttonNumber, type) = moveEventKind()
             let eventPoint: CGPoint
             let deltaX: Int64
             let deltaY: Int64
@@ -357,6 +364,32 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
                 cgButtonNumber: buttonNumber,
                 deltaX: deltaX,
                 deltaY: deltaY
+            ) else { return }
+            event.flags = flags(fromBits: Int(mods))
+            postEvent(event)
+
+        case .look(let mods, let dx, let dy):
+            guard !stylus.isInContact, !bounds.isEmpty else { return }
+            let from = lastPointerLocation ?? CGPoint(x: bounds.midX, y: bounds.midY)
+            lookRemainder.dx += CGFloat(dx) * bounds.width
+            lookRemainder.dy += CGFloat(dy) * bounds.height
+            let step = CGVector(dx: lookRemainder.dx.rounded(.towardZero), dy: lookRemainder.dy.rounded(.towardZero))
+            guard step != .zero else { return }
+            lookRemainder.dx -= step.dx
+            lookRemainder.dy -= step.dy
+            let point = CGPoint(
+                x: min(max(from.x + step.dx, bounds.minX), bounds.maxX - 1),
+                y: min(max(from.y + step.dy, bounds.minY), bounds.maxY - 1)
+            )
+            lastPointerLocation = point
+            let (buttonNumber, type) = moveEventKind()
+            // The deltas keep their full size at an edge, where the position cannot follow.
+            guard let event = makeMouseEvent(
+                type: type,
+                point: point,
+                cgButtonNumber: buttonNumber,
+                deltaX: Int64(step.dx),
+                deltaY: Int64(step.dy)
             ) else { return }
             event.flags = flags(fromBits: Int(mods))
             postEvent(event)
@@ -497,6 +530,17 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
                 textFocus.request(bounds: bounds, completion: completion)
             }
         }
+    }
+
+    /// A move is a drag while any button is held.
+    private func moveEventKind() -> (button: Int64, type: CGEventType) {
+        let held = inputState.buttons
+        if (held & (1 << 0)) != 0 { return (0, .leftMouseDragged) }
+        if (held & (1 << 2)) != 0 { return (1, .rightMouseDragged) }
+        if (held & (1 << 1)) != 0 { return (2, .otherMouseDragged) }
+        if (held & (1 << 3)) != 0 { return (3, .otherMouseDragged) }
+        if (held & (1 << 4)) != 0 { return (4, .otherMouseDragged) }
+        return (0, .mouseMoved)
     }
 
     private static func cgButtonNumber(for domButton: Int) -> Int64? {
