@@ -21,6 +21,34 @@ export function el(tag, text, css) {
   return n;
 }
 
+export function glyph(d) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  for (const [key, value] of Object.entries({
+    class: 'glyph', viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.5',
+    'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true',
+  })) svg.setAttribute(key, value);
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', d);
+  svg.append(path);
+  return svg;
+}
+
+export function switchField(parent, label, checked, onChange) {
+  const row = el('button', null, 'field switchField');
+  row.type = 'button';
+  row.setAttribute('role', 'switch');
+  row.setAttribute('aria-checked', String(Boolean(checked)));
+  row.append(el('span', label), el('span', null, 'switch'));
+  row.onclick = () => {
+    const next = row.getAttribute('aria-checked') !== 'true';
+    row.setAttribute('aria-checked', String(next));
+    onChange(next);
+  };
+  parent.append(row);
+  return row;
+}
+
 export function segmentedField(parent, label, choices, selected, onChange) {
   const row = el('div', null, 'field');
   const group = el('div', null, 'segmented');
@@ -77,22 +105,13 @@ export function renderStreamPanel({
     if (modeButtons[1]) modeButtons[1].setAttribute('aria-pressed', String(Boolean(isSaver)));
   };
   content.append(el('p', t('panel.streamModeDesc'), 'sub'));
-  segmentedField(
-    content,
-    t('panel.statsHud'),
-    [
-      ['off', t('panel.off')],
-      ['on', t('panel.on')],
-    ],
-    prefs.hud ? 'on' : 'off',
-    (v) => {
-      const currentPrefs = getPrefs();
-      if (!currentPrefs) return;
-      currentPrefs.hud = v === 'on';
-      save();
-      refreshHud();
-    },
-  );
+  switchField(content, t('panel.statsHud'), prefs.hud, (on) => {
+    const currentPrefs = getPrefs();
+    if (!currentPrefs) return;
+    currentPrefs.hud = on;
+    save();
+    refreshHud();
+  });
   if (getHost()?.platform === 'windows') {
     const cadBtn = el('button', t('panel.sendCad'), 'panelActionBtn');
     cadBtn.type = 'button';
@@ -103,11 +122,11 @@ export function renderStreamPanel({
     content.append(cadBtn);
   }
   const details = el('details');
-  const summary = el('summary', t('panel.advanced'));
+  const summary = el('summary');
+  summary.append(el('span', t('panel.advanced')), glyph('M4 6.25 8 10l4-3.75'));
   details.append(summary);
   if (canSwapCtrlCmd(getHost()?.platform, touchViewer)) {
-    segmentedField(details, t('panel.swapCtrlCmd'), [['off', t('panel.off')], ['on', t('panel.on')]],
-      getSwapCtrlCmd?.() ? 'on' : 'off', (v) => setSwapCtrlCmd?.(v === 'on'));
+    switchField(details, t('panel.swapCtrlCmd'), getSwapCtrlCmd?.(), (on) => setSwapCtrlCmd?.(on));
   }
   const readings = el('dl', null, 'readings');
   function reading(label) {

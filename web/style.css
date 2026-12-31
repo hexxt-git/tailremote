@@ -419,14 +419,10 @@ body.view-mode {
   white-space: nowrap;
   max-width: calc(100% - 16px);
   color: #f4f4f5;
-  background: rgba(18, 18, 22, 0.62);
-  -webkit-backdrop-filter: blur(12px) saturate(140%);
-  backdrop-filter: blur(12px) saturate(140%);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(24, 24, 27, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 999px;
-  box-shadow:
-    0 8px 32px rgba(0, 0, 0, 0.36),
-    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32);
   transition:
     opacity 0.18s ease,
     transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
@@ -524,7 +520,6 @@ body.view-mode {
   color: #86efac;
   background: rgba(34, 197, 94, 0.2);
   border: 1px solid rgba(74, 222, 128, 0.5);
-  box-shadow: 0 0 10px rgba(34, 197, 94, 0.22);
 }
 #toolbar #updateButton:hover {
   color: #dcfce7;
@@ -537,7 +532,6 @@ body.view-mode {
   color: #93c5fd;
   background: rgba(59, 130, 246, 0.22);
   border-color: rgba(96, 165, 250, 0.5);
-  box-shadow: 0 0 10px rgba(59, 130, 246, 0.22);
 }
 #toolbar #updateButton .update-progress {
   display: none;
@@ -566,7 +560,6 @@ body.view-mode {
   color: #fca5a5;
   background: rgba(239, 68, 68, 0.22);
   border-color: rgba(248, 113, 113, 0.5);
-  box-shadow: 0 0 10px rgba(239, 68, 68, 0.2);
 }
 
 /* Host update popover */
@@ -685,8 +678,7 @@ body.view-mode {
   color: #93c5fd;
 }
 #toolbar #sound[aria-pressed='false'] {
-  background: rgba(239, 68, 68, 0.18);
-  color: #fca5a5;
+  color: #f87171;
 }
 #statsHud {
   position: absolute;
@@ -725,15 +717,12 @@ body.view-mode {
 }
 .hudDot.ok {
   background: #34d399;
-  box-shadow: 0 0 6px rgba(52, 211, 153, 0.6);
 }
 .hudDot.warn {
   background: #fbbf24;
-  box-shadow: 0 0 6px rgba(251, 191, 36, 0.55);
 }
 .hudDot.err {
   background: #f87171;
-  box-shadow: 0 0 6px rgba(248, 113, 113, 0.55);
 }
 #stage.drag-active::after {
   content: '';
@@ -741,7 +730,7 @@ body.view-mode {
   inset: 0;
   pointer-events: none;
   z-index: 4;
-  box-shadow: inset 0 0 0 2px rgba(96, 165, 250, 0.68), inset 0 0 26px rgba(59, 130, 246, 0.2);
+  box-shadow: inset 0 0 0 2px rgba(96, 165, 250, 0.68);
 }
 #transferStack {
   position: absolute;
@@ -762,11 +751,9 @@ body.view-mode {
   max-width: min(420px, 100%);
   padding: 7px 10px 7px 13px;
   border-radius: 999px;
-  background: rgba(18, 18, 22, 0.78);
-  -webkit-backdrop-filter: blur(12px) saturate(140%);
-  backdrop-filter: blur(12px) saturate(140%);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.36);
+  background: #18181b;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32);
   color: #f4f4f5;
   font-size: 12.5px;
   font-variant-numeric: tabular-nums;
@@ -812,12 +799,22 @@ body.view-mode {
   border: 0;
   background: transparent;
   color: rgba(244, 244, 245, 0.6);
-  font-size: 15px;
-  line-height: 1;
-  padding: 2px 4px;
-  min-height: 0;
-  cursor: pointer;
+}
+:is(#transferToastDismiss, #transferQueueToggle, .tqCancel) {
   flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: -4px -4px -4px 0;
+  padding: 0;
+  border-radius: 8px;
+}
+.glyph {
+  display: block;
+  flex: none;
+  width: 16px;
+  height: 16px;
 }
 #transferToastDismiss:hover {
   color: #ffffff;
@@ -862,11 +859,9 @@ body.view-mode {
 #transferQueue {
   width: min(340px, calc(100vw - 28px));
   border-radius: 14px;
-  background: rgba(18, 18, 22, 0.84);
-  -webkit-backdrop-filter: blur(14px) saturate(140%);
-  backdrop-filter: blur(14px) saturate(140%);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  background: #18181b;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
   color: #f4f4f5;
   overflow: hidden;
   pointer-events: auto;
@@ -893,11 +888,6 @@ body.view-mode {
   border: 0;
   background: transparent;
   color: rgba(244, 244, 245, 0.68);
-  font-size: 12px;
-  line-height: 1;
-  padding: 2px 6px;
-  min-height: 0;
-  cursor: pointer;
   transition: transform 0.16s ease, color 0.16s ease;
 }
 #transferQueueToggle:hover {
@@ -956,16 +946,9 @@ body.view-mode {
   font-weight: 550;
 }
 .tqCancel {
-  flex: none;
   border: 0;
   background: transparent;
   color: rgba(244, 244, 245, 0.56);
-  font-size: 15px;
-  line-height: 1;
-  padding: 2px 5px;
-  min-height: 0;
-  cursor: pointer;
-  border-radius: 6px;
 }
 .tqCancel:hover {
   color: #ffffff;
@@ -1198,10 +1181,9 @@ body.view-mode {
   border: 1px solid rgba(255, 255, 255, 0.24);
   border-bottom: 0;
   border-radius: 89px 89px 0 0 / 64px 64px 0 0;
-  background: linear-gradient(180deg, rgba(18, 18, 22, 0.5) 0%, rgba(18, 18, 22, 0.22) 100%);
+  background: rgba(18, 18, 22, 0.44);
   -webkit-backdrop-filter: blur(12px) saturate(140%);
   backdrop-filter: blur(12px) saturate(140%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
   -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 64px, transparent 100%);
   mask-image: linear-gradient(to bottom, #000 0%, #000 64px, transparent 100%);
   pointer-events: none;
@@ -1227,9 +1209,7 @@ body.view-mode {
   backdrop-filter: blur(12px) saturate(140%);
   border: 1px solid rgba(255, 255, 255, 0.22);
   color: rgba(244, 244, 245, 0.92);
-  box-shadow:
-    0 8px 24px rgba(0, 0, 0, 0.26),
-    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.26);
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -1404,18 +1384,8 @@ body.view-mode {
   position: relative;
   margin: 6px 0;
   border-radius: 999px;
-  background: linear-gradient(
-    180deg,
-    rgba(12, 12, 16, 0.42) 0%,
-    rgba(48, 48, 58, 0.46) 32%,
-    rgba(64, 64, 76, 0.5) 50%,
-    rgba(48, 48, 58, 0.46) 68%,
-    rgba(12, 12, 16, 0.42) 100%
-  );
+  background: rgba(16, 16, 20, 0.3);
   border: 1px solid rgba(255, 255, 255, 0.24);
-  box-shadow:
-    inset 0 2px 4px rgba(0, 0, 0, 0.36),
-    inset 0 -2px 4px rgba(0, 0, 0, 0.36);
   overflow: hidden;
   touch-action: none;
   cursor: ns-resize;
@@ -1444,10 +1414,7 @@ body.view-mode {
 #mouseDock .mouseWheel.held,
 #mouseDock .mouseWheel.scrolling {
   border-color: rgba(96, 165, 250, 0.72);
-  box-shadow:
-    0 0 0 1px rgba(96, 165, 250, 0.35),
-    inset 0 2px 5px rgba(0, 0, 0, 0.55),
-    inset 0 -2px 5px rgba(0, 0, 0, 0.55);
+  background: rgba(59, 130, 246, 0.3);
 }
 #mouseDock.cursor-under::before {
   background: transparent;
@@ -1610,18 +1577,17 @@ dialog {
   margin: 0;
   color: var(--ink);
   color-scheme: dark;
-  background: rgba(20, 20, 24, 0.8);
-  -webkit-backdrop-filter: blur(14px) saturate(140%);
-  backdrop-filter: blur(14px) saturate(140%);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: #18181b;
+  border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 16px;
   width: min(368px, calc(100% - 24px));
-  padding: 16px;
-  box-shadow:
-    0 18px 50px rgba(0, 0, 0, 0.52),
-    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  padding: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
   max-height: calc(100dvh - 80px);
   overflow-y: auto;
+}
+dialog:focus {
+  outline: none;
 }
 dialog[open] {
   animation: popoverIn 0.18s cubic-bezier(0.22, 1, 0.36, 1);
@@ -1677,11 +1643,20 @@ dialog select:hover {
   min-width: 0;
   display: flex;
   align-items: center;
-  padding: 6px;
+  gap: 12px;
+  padding: 8px 6px 8px 8px;
   border: 0 !important;
   background: transparent !important;
   text-align: left;
   border-radius: 8px;
+}
+.displayRowMain .glyph {
+  width: 20px;
+  height: 20px;
+  color: var(--faint);
+}
+.displayRow.active .displayRowMain .glyph {
+  color: var(--accent);
 }
 .rowInfo {
   display: flex;
@@ -1705,22 +1680,21 @@ dialog select:hover {
   flex: none;
 }
 .rowIconBtn {
-  width: 28px;
-  height: 28px;
+  width: 36px;
+  height: 36px;
   padding: 0 !important;
   min-height: 0 !important;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border: 0 !important;
-  border-radius: 6px;
+  border-radius: 8px;
   background: transparent !important;
   color: var(--faint) !important;
   line-height: 1;
   text-decoration: none !important;
   cursor: pointer;
 }
-.rowIconBtn svg { display: block; flex: none; }
 #stage.cursor-embedded {
   cursor: none !important;
 }
@@ -1740,11 +1714,22 @@ dialog select:hover {
   background: rgba(239, 68, 68, 0.18) !important;
   color: #f87171 !important;
 }
-.addVirtualRow { width: 100%; min-width: 0; margin-top: 6px; padding: 7px 9px; text-align: left; border: 1px dashed rgba(255, 255, 255, 0.14) !important; border-radius: 9px; background: transparent !important; color: var(--faint) !important; font-size: 13px; font-weight: 530; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.addVirtualRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 0 !important;
+  border-radius: 10px;
+  background: transparent !important;
+  color: var(--accent-ink) !important;
+  font-size: 13.5px;
+  font-weight: 560;
+}
 .addVirtualRow:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.06) !important;
-  border-color: rgba(255, 255, 255, 0.24) !important;
-  color: #f4f4f5 !important;
 }
 .segmented {
   display: inline-flex;
@@ -1778,16 +1763,51 @@ dialog select:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 7px 0;
+  min-height: 44px;
+  padding: 0 8px;
   gap: 12px;
 }
+dialog .switchField {
+  width: 100%;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  text-align: left;
+}
+dialog .switchField:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.05);
+}
+.field > .switch {
+  position: relative;
+  flex: none;
+  width: 42px;
+  height: 26px;
+  border-radius: 13px;
+  background: #3f3f46;
+  transition: background-color 0.16s ease;
+}
+.switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.16s ease;
+}
+[aria-checked='true'] > .switch {
+  background: #3b82f6;
+}
+[aria-checked='true'] > .switch::after {
+  transform: translateX(16px);
+}
 .field > span { font-size: 13.5px; font-weight: 500; color: rgba(244, 244, 245, 0.9); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.controlsSection, .displayMode { display: flex; flex-direction: column; gap: 8px; }
-.controlsSection .field { padding: 0 4px 0 10px; min-height: 32px; }
+.controlsSection, .displayMode { display: flex; flex-direction: column; gap: 2px; }
 .controlsSection .segmented button { min-width: 52px; text-align: center; }
-.controlsSection .sub { margin: 0; }
 #panelContent .sub {
-  margin: 8px 0 4px;
+  margin: 2px 8px 8px;
 }
 #panelContent select {
   max-width: 64%;
@@ -1800,14 +1820,30 @@ dialog select:hover {
   text-decoration: underline;
 }
 #panelContent details {
-  margin: 12px 0 4px;
-  padding-top: 10px;
+  margin-top: 8px;
+  padding-top: 8px;
   border-top: 1px solid var(--line);
 }
 #panelContent details summary {
-  font-size: 13px;
-  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 40px;
+  padding: 0 8px;
+  border-radius: 10px;
+  list-style: none;
+  font-size: 13.5px;
+  font-weight: 500;
   color: var(--faint);
+}
+#panelContent details summary::-webkit-details-marker {
+  display: none;
+}
+#panelContent details summary .glyph {
+  transition: transform 0.16s ease;
+}
+#panelContent details[open] summary .glyph {
+  transform: rotate(180deg);
 }
 .displayMode {
   margin: 0;
@@ -1816,7 +1852,7 @@ dialog select:hover {
   border: 0;
   background: transparent;
 }
-.modeActions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+.modeActions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .modeActions:not(:has(> :not([hidden]))) { display: none; }
 .matchAction { flex: 999 0 auto; max-width: 100%; padding: 7px 12px; font-size: 13px; font-weight: 540; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 9px; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.13); color: #f4f4f5; }
 .modeActions [data-restore] { flex: 1 0 auto; max-width: 100%; padding: 7px 12px; font-size: 13px; font-weight: 540; white-space: nowrap; border-radius: 9px; }
@@ -1835,16 +1871,16 @@ dialog select:hover {
 }
 .readings {
   font-size: 13px;
-  margin: 8px 0;
+  margin: 4px 8px 8px;
 }
 .readings dt {
-  font-weight: 600;
-  margin-top: 6px;
+  font-size: 12px;
+  color: var(--faint);
+  margin-top: 10px;
 }
 .readings dd {
   font-variant-numeric: tabular-nums;
-  color: var(--faint);
-  margin: 2px 0;
+  margin: 1px 0 0;
 }
 .readings dd.relay-fix-row {
   margin-top: 6px;
@@ -1889,11 +1925,11 @@ body:not(.touch-mode) .touch-only {
   #toolbar button .btnLabel {
     display: none;
   }
-  #toolbar #qualityButton .btnLabel {
-    display: inline;
-    font-size: 12px;
+  #toolbar button .icon {
+    width: 18px;
+    height: 18px;
   }
-  #toolbar #qualityButton .icon {
+  #toolbar #qualityButton .btnLabel {
     display: none;
   }
   #toolbar .disp-item { padding: 0 10px; }
@@ -1968,7 +2004,6 @@ body:not(.touch-mode) .touch-only {
   dialog {
     top: calc(max(12px, env(safe-area-inset-top)) + 56px);
     width: min(368px, calc(100% - 20px));
-    padding: 16px;
   }
   dialog button {
     min-height: 38px;

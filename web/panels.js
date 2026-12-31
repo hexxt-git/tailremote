@@ -2,7 +2,7 @@ import { installBarDrag } from './mobile-ui.js';
 import { api } from './api.js';
 import { displayModeControls, getDisplayModeVersion, resolveOfferMaxSize, viewerMatchTarget, windowsDisplayModes } from './display-mode.js';
 import { localizeError, onLanguageChange, t } from './i18n.js';
-import { el, formatNetworkPath, renderStreamPanel, segmentedField } from './panel-stream.js';
+import { el, formatNetworkPath, glyph, renderStreamPanel, segmentedField } from './panel-stream.js';
 
 export { formatNetworkPath };
 
@@ -13,23 +13,11 @@ function formatDisplayMeta(d) {
   return `${d.width} × ${d.height} · ${scaleText}`;
 }
 
-function rowIconSvg(d) {
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('viewBox', '0 0 16 16');
-  svg.setAttribute('width', '14');
-  svg.setAttribute('height', '14');
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '1.75');
-  svg.setAttribute('stroke-linecap', 'round');
-  svg.setAttribute('stroke-linejoin', 'round');
-  svg.setAttribute('aria-hidden', 'true');
-  const path = document.createElementNS(ns, 'path');
-  path.setAttribute('d', d);
-  svg.append(path);
-  return svg;
-}
+const LAPTOP = 'M3.25 11V4.5A1.25 1.25 0 0 1 4.5 3.25h7a1.25 1.25 0 0 1 1.25 1.25V11M1.5 13h13';
+const MONITOR = 'M3.25 2.5h9.5a1.5 1.5 0 0 1 1.5 1.5v5.5a1.5 1.5 0 0 1-1.5 1.5h-9.5a1.5 1.5 0 0 1-1.5-1.5V4a1.5 1.5 0 0 1 1.5-1.5ZM5.5 13.75h5M8 11v2.75';
+const TRASH = 'M2.75 4.25h10.5M6.25 4.25v-1a.75.75 0 0 1 .75-.75h2a.75.75 0 0 1 .75.75v1M4 4.25l.6 8.1a1.25 1.25 0 0 0 1.25 1.15h4.3a1.25 1.25 0 0 0 1.25-1.15l.6-8.1M6.75 7v3.75M9.25 7v3.75';
+const NEW_TAB = 'M9.25 2.75h4v4M13.25 2.75 7.5 8.5M6.75 3.75h-2.5a1.5 1.5 0 0 0-1.5 1.5v6.5a1.5 1.5 0 0 0 1.5 1.5h6.5a1.5 1.5 0 0 0 1.5-1.5v-2.5';
+const PLUS = 'M8 3.25v9.5M3.25 8h9.5';
 
 export function installPanels({
   panel,
@@ -223,7 +211,7 @@ export function installPanels({
           el('span', d.name, 'rowTitle'),
           el('span', formatDisplayMeta(d), 'rowMeta'),
         );
-        main.append(info);
+        main.append(glyph(/built-in/i.test(d.name) ? LAPTOP : MONITOR), info);
         main.onclick = () => {
           if (d.id === getDisplay()?.id) return;
           closePanel();
@@ -236,7 +224,7 @@ export function installPanels({
           remove.type = 'button';
           remove.title = t('panel.removeVirtual');
           remove.setAttribute('aria-label', t('panel.removeVirtual'));
-          remove.append(rowIconSvg('M4.5 4.5l7 7M11.5 4.5l-7 7'));
+          remove.append(glyph(TRASH));
           remove.onclick = async () => {
             clearDisplayError();
             remove.disabled = true;
@@ -270,14 +258,15 @@ export function installPanels({
         link.rel = 'noopener';
         link.title = t('panel.openNewTab');
         link.setAttribute('aria-label', t('panel.openNamedNewTab', { name: d.name }));
-        link.append(rowIconSvg('M5.5 4.5h6v6M11.5 4.5l-7 7'));
+        link.append(glyph(NEW_TAB));
         actions.append(link);
         row.append(main, actions);
         nodes.push(row);
       }
 
       if (hostData.virtualDisplays !== false && !(hostData.displays || []).some((d) => d.isVirtual)) {
-        const add = el('button', t('panel.addVirtualRow'), 'addVirtualRow');
+        const add = el('button', null, 'addVirtualRow');
+        add.append(glyph(PLUS), el('span', t('panel.addVirtualRow').replace(/^\+\s*/, '')));
         add.type = 'button';
         add.title = t('panel.addVirtualTitle');
         add.disabled = creatingVirtualDisplay;

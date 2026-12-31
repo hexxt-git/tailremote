@@ -181,8 +181,8 @@ def _check_startup_jitter_and_playing_upgrade(
                 })()""",
                 session,
             )
-            if ui_state != {"fps": 120, "badge": "Maxxing"}:
-                raise RuntimeError(f"Expected persisted fps=120 and Maxxing badge after upgrade, got {ui_state!r}")
+            if ui_state != {"fps": 120, "badge": "Best quality"}:
+                raise RuntimeError(f"Expected persisted fps=120 and Best quality badge after upgrade, got {ui_state!r}")
 
             _wait_until(
                 lambda: 500 in (cdp.evaluate("window.__streamHandled", session) or []),

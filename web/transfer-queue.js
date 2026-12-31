@@ -276,7 +276,7 @@ export function createTransferQueue(showTransferToast, commitDroppedFiles) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'tqCancel';
-    btn.textContent = '×';
+    btn.innerHTML = '<svg class="glyph" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.25 4.25 7.5 7.5m0-7.5-7.5 7.5"/></svg>';
     btn.onclick = () => cancelJob(job);
 
     top.append(badge, title, btn);

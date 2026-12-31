@@ -586,33 +586,30 @@ def run_swap_ctrl_cmd_check(
                 stage.dispatchEvent(new KeyboardEvent('keyup', { code: 'MetaLeft', key: 'Meta', metaKey: false, cancelable: true, bubbles: true }));
                 return window.__swapKeyFrames.slice();
               };
-              const findSwapButtons = () => {
+              const findSwapSwitch = () => {
                 document.getElementById('qualityButton').click();
                 const details = document.querySelector('#panel details');
                 if (details) details.open = true;
                 for (const field of document.querySelectorAll('#panel .field')) {
-                  if (field.textContent.includes('Swap Ctrl / Cmd')) {
-                    const btns = [...field.querySelectorAll('button')];
-                    return { off: btns[0] || null, on: btns[1] || null };
-                  }
+                  if (field.textContent.includes('Swap Ctrl / Cmd')) return field;
                 }
-                return { off: null, on: null };
+                return null;
               };
               const before = firePair();
-              const { off, on } = findSwapButtons();
-              if (!off || !on) return { error: 'Swap Ctrl / Cmd segmented control not found' };
-              const initialOff = off.getAttribute('aria-pressed');
-              on.click();
-              const onPressed = on.getAttribute('aria-pressed');
+              const swap = findSwapSwitch();
+              if (!swap) return { error: 'Swap Ctrl / Cmd switch not found' };
+              const initial = swap.getAttribute('aria-checked');
+              swap.click();
+              const afterOn = swap.getAttribute('aria-checked');
               const storedOn = localStorage.getItem('tailremote.swapCtrlCmd');
               document.getElementById('panel').close();
               const swapped = firePair();
-              const again = findSwapButtons();
-              again.off.click();
-              const offPressed = again.off.getAttribute('aria-pressed');
+              const again = findSwapSwitch();
+              again.click();
+              const afterOff = again.getAttribute('aria-checked');
               const storedOff = localStorage.getItem('tailremote.swapCtrlCmd');
               document.getElementById('panel').close();
-              return { before, swapped, initialOff, onPressed, storedOn, offPressed, storedOff };
+              return { before, swapped, initial, afterOn, storedOn, afterOff, storedOff };
             })()""",
             session_id,
         )
@@ -632,10 +629,10 @@ def run_swap_ctrl_cmd_check(
             res.get("error")
             or res.get("before") != expected_before
             or res.get("swapped") != expected_swapped
-            or res.get("initialOff") != "true"
-            or res.get("onPressed") != "true"
+            or res.get("initial") != "false"
+            or res.get("afterOn") != "true"
             or res.get("storedOn") != "1"
-            or res.get("offPressed") != "true"
+            or res.get("afterOff") != "false"
             or res.get("storedOff") != "0"
         ):
             raise RuntimeError(f"Cross-OS Swap Ctrl / Cmd E2E check failed: {res!r}")
