@@ -3,7 +3,8 @@ import Foundation
 
 @MainActor
 final class AppUpdater {
-    static let shared = AppUpdater()
+    /// Off in this fork: an official release would replace it.
+    static let shared = AppUpdater(enabled: false)
     static let didChangeNotification = Notification.Name("TailRemoteAppUpdaterDidChange")
 
     nonisolated static let manifestURL = URL(string: "https://updates.tailremote.com/latest.json")!
@@ -35,13 +36,16 @@ final class AppUpdater {
     let makeSessionConfiguration: () -> URLSessionConfiguration
     private let executableURLProvider: @Sendable () -> URL?
     private let cachedInitialVersion: String?
+    let enabled: Bool
 
     init(
+        enabled: Bool = true,
         manifestURL: URL = AppUpdater.manifestURL,
         now: @escaping () -> Date = Date.init,
         makeSessionConfiguration: @escaping () -> URLSessionConfiguration = { .ephemeral },
         executableURLProvider: @escaping @Sendable () -> URL? = { InstalledAppBundle.currentProcessExecutableURL() }
     ) {
+        self.enabled = enabled
         self.manifestEndpoint = manifestURL
         self.now = now
         self.makeSessionConfiguration = makeSessionConfiguration
@@ -119,6 +123,10 @@ final class AppUpdater {
         showAlerts: Bool = true,
         completion: (@MainActor (String?) -> Void)? = nil
     ) {
+        guard enabled else {
+            completion?(nil)
+            return
+        }
         if manifestCheckInFlight {
             pendingManualAlert = pendingManualAlert || (manual && showAlerts)
             if let completion { checkWaiters.append(completion) }
@@ -299,6 +307,7 @@ final class AppUpdater {
     }
 
     func install(release: UpdateRelease) {
+        guard enabled else { return }
         let opID = cancelActiveOperation()
         lastAvailableRelease = release
         let target: InstalledAppBundle
