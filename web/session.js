@@ -128,7 +128,7 @@ export function initSession({
     }
     autoReconnectAttempts++;
     const host = getHost();
-    ov()?.showConnection(host?.name ? t('conn.connectingTo', { name: host.name }) : t('conn.connecting'), false);
+    ov()?.showConnection(host?.name ? t('conn.reconnectingTo', { name: host.name }) : t('conn.connecting'), false);
     autoReconnectTimer = setTimeout(() => {
       autoReconnectTimer = null;
       if (!ov()?.hostUpdating && !suppressAutoReconnect && getDisplay()) connect();
@@ -278,7 +278,7 @@ export function initSession({
       $('connectionSub').textContent = t('update.reconnectingSub');
       $('connectionSub').hidden = false;
     } else {
-      ov()?.showConnection(t('conn.connectingTo', { name: host.name }));
+      ov()?.showConnection(t(autoReconnectAttempts > 0 ? 'conn.reconnectingTo' : 'conn.connectingTo', { name: host.name }));
     }
     try {
       const preferences = videoPreferences();

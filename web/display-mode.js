@@ -61,6 +61,12 @@ export function viewerScreenSize() {
   return { width, height };
 }
 
+/** Height left free above and below a fitted picture: a little space, and never less than the camera cutout. */
+export function fitStrip(height, cutout = 0) {
+  const space = Math.min(36, Math.max(16, height * 0.04));
+  return Math.round(Math.min(height * 0.15, Math.max(space, cutout)));
+}
+
 export function normalizeMacVirtualTarget({ width, height, hiDPI }) {
   const limit = hiDPI ? 4096 : 8192;
   if (!(width >= 1 && height >= 1 && width <= limit && height <= limit)) {

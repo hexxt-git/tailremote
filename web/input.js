@@ -1,6 +1,6 @@
 import { setReliableChannelCloseHandler } from './input-sender.js';
 import { canSwapCtrlCmd, createKeyCodeResolver, isAndroidTouchDevice, isClipboardShortcut, isMetaCode, isZenkakuHankaku, modifierBits, swapCodes, swapModBits } from './input-soft-keyboard.js';
-import { installTouchInput } from './input-touch.js';
+import { installTouchInput, scrollGain } from './input-touch.js';
 import { extractClipboardData } from './transfer-clipboard.js';
 
 export { inputSender } from './input-sender.js';
@@ -217,6 +217,10 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     }
   }
   let onModifiersChange = null;
+  // Modifiers held on the on-screen keyboard, as wire codes.
+  const screenMods = new Set();
+  let onScreenKeysReleased = null;
+  let onClick = null;
   function wireModMask() {
     let mask = 0;
     for (const code of wireHeld) mask |= modifierBits[code] || 0;
@@ -258,7 +262,29 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     let flags = rawEventModifiers(event);
     if (swapEnabled()) flags = swapModBits(flags);
     for (const code of latched) flags |= modifierBits[code];
+    return flags | screenModBits();
+  }
+  function screenModBits() {
+    let flags = 0;
+    for (const code of screenMods) flags |= modifierBits[code];
     return flags;
+  }
+  /** A key of the on-screen keyboard. `caps` marks caps lock, which only lives in this viewer. */
+  function screenKey(action, physical, { caps = false, repeat = false } = {}) {
+    const code = mapWireCode(physical);
+    const isMod = Boolean(modifierBits[code]);
+    const down = action === 'down';
+    if (isMod) screenMods[down ? 'add' : 'delete'](code);
+    const flags = screenModBits() | (caps ? 16 : 0);
+    if (down && !isMod && !repeat) {
+      const clipAction = isClipboardShortcut(code, getHost?.()?.platform === 'macos' ? flags & ~2 : flags);
+      if (clipAction === 'paste' && onBeforePaste) {
+        paste(() => emitKey('down', code, flags));
+        return;
+      }
+      if (clipAction === 'copy' && onRemoteClipboardAction) enqueue(() => onRemoteClipboardAction());
+    }
+    key(action, code, flags, repeat);
   }
   function eventModifiers(event) {
     const flags = rawEventModifiers(event);
@@ -363,6 +389,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     };
     if (direct) transmit(event);
     else send(event);
+    if (action === 'up' && screenMods.size) onClick?.();
     renderCursor();
   }
 
@@ -662,6 +689,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     updateHudAvoidance,
     clearHudAvoidance,
     moveMouse,
+    revealCursor,
     flushPendingTap,
     cancelGesture,
     cancelSoftKeyboard,
@@ -732,6 +760,8 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     flushedBackquote = false;
     latched.clear();
     pendingModReleases.clear();
+    screenMods.clear();
+    onScreenKeysReleased?.();
     if (hadLatched) onModifiersChange?.();
     if (emitWire) {
       const buttonsToRelease = wireButtons | state.buttons;
@@ -776,11 +806,11 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       return frame.top + anchorY * frame.height;
     },
     keyTap(code, shift = false) {
-      resetSoftKeyboardBuffer();
+      resetSoftKeyboardBuffer({ flushComposition: true });
       keyTap(code, shift);
     },
     keyCombo(modCode, keyCode) {
-      resetSoftKeyboardBuffer();
+      resetSoftKeyboardBuffer({ flushComposition: true });
       const bit = modifierBits[modCode] || 0;
       const consumed = consumeLatched();
       const combo = () => {
@@ -836,7 +866,16 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     },
     scroll(dx, dy) {
       if (!zoom.frame) return;
-      send({ type: 'wheel', ...state.pos, dx, dy, modifiers: modifiers() });
+      const gain = scrollGain();
+      send({ type: 'wheel', ...state.pos, dx: dx * gain, dy: dy * gain, modifiers: modifiers() });
+    },
+    screenKey,
+    revealCursor,
+    set onScreenKeysReleased(fn) {
+      onScreenKeysReleased = fn;
+    },
+    set onClick(fn) {
+      onClick = fn;
     },
   };
 }

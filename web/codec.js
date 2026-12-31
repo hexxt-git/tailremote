@@ -77,6 +77,10 @@ function hasCompatibleHEVC(receiverCodecs, profileId = '1') {
   return false;
 }
 
+export function canReceiveHEVC() {
+  return hasCompatibleHEVC(globalThis.RTCRtpReceiver?.getCapabilities?.('video')?.codecs ?? []);
+}
+
 export function hasMain10HEVC(receiverCodecs) {
   return hasCompatibleHEVC(receiverCodecs, '2');
 }

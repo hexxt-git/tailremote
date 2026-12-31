@@ -11,16 +11,23 @@
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/icon-180.png" />
     <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/settings.css" />
+    <link rel="stylesheet" href="/controls.css" />
+    <link rel="stylesheet" href="/split-keyboard.css" />
     <link rel="modulepreload" href="/app.js" />
     <link rel="modulepreload" href="/api.js" />
     <link rel="modulepreload" href="/codec.js" />
+    <link rel="modulepreload" href="/connection-grid.js" />
+    <link rel="modulepreload" href="/controls.js" />
     <link rel="modulepreload" href="/display-mode.js" />
     <link rel="modulepreload" href="/display-switcher.js" />
+    <link rel="modulepreload" href="/haptics.js" />
     <link rel="modulepreload" href="/i18n.js" />
     <link rel="modulepreload" href="/input.js" />
     <link rel="modulepreload" href="/input-sender.js" />
     <link rel="modulepreload" href="/input-soft-keyboard.js" />
     <link rel="modulepreload" href="/input-touch.js" />
+    <link rel="modulepreload" href="/keyboard-core.js" />
     <link rel="modulepreload" href="/mobile-ui.js" />
     <link rel="modulepreload" href="/overlay.js" />
     <link rel="modulepreload" href="/panel-stream.js" />
@@ -28,6 +35,9 @@
     <link rel="modulepreload" href="/presentation-watchdog.js" />
     <link rel="modulepreload" href="/rtc-stats.js" />
     <link rel="modulepreload" href="/session.js" />
+    <link rel="modulepreload" href="/settings.js" />
+    <link rel="modulepreload" href="/settings-panel.js" />
+    <link rel="modulepreload" href="/split-keyboard.js" />
     <link rel="modulepreload" href="/transfer.js" />
     <link rel="modulepreload" href="/transfer-clipboard.js" />
     <link rel="modulepreload" href="/transfer-queue.js" />
@@ -39,7 +49,7 @@
         history.replaceState(null, '', u.pathname + u.search + u.hash);
       }
       if (!window.__trInitialStatus) {
-        window.__trStatusFetch = fetch('/api/status', { cache: 'no-store' });
+        window.__trStatusFetch = fetch('/api/status', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
         window.__trStatusFetch.catch(() => {});
       }
     </script>
@@ -127,7 +137,7 @@
           </svg>
         </button>
       </div>
-      <button id="dockSpaces" class="touch-only" type="button" aria-label="Spotlight. Swipe left or right to switch space, up to open Mission Control, down to close it" hidden>
+      <button id="dockSpaces" class="touch-only" type="button" aria-label="Spotlight. Swipe left or right to switch space, up to open Mission Control, down to close it" data-i18n-aria="mouse.spaces.aria" hidden>
         <svg viewBox="0 0 46 46" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M5 21.5 3.5 23 5 24.5M41 21.5l1.5 1.5-1.5 1.5M21.5 5 23 3.5 24.5 5M21.5 41l1.5 1.5 1.5-1.5" stroke-width="1.25" />
           <circle class="spacesKnob" cx="23" cy="23" r="13" />
@@ -140,24 +150,15 @@
           <path d="m19.4 25 3.6-9 3.6 9M20.6 22h4.8" />
         </svg>
       </button>
+      <div id="controls" class="touch-only" role="group" aria-label="Mouse controls" data-i18n-aria="mouse.controls" hidden></div>
       <div id="keyBar" class="touch-only" role="toolbar" aria-label="Special keys" data-i18n-aria="keys.special" hidden></div>
       <div id="connection" role="status">
+        <button id="connectionHome" type="button" hidden aria-label="Computers" data-i18n-aria="toolbar.home">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+        </button>
         <div class="connectionCard">
-          <div class="connectionBrand">
-            <img src="/icon.svg" alt="" width="24" height="24" />
-            <span>TailRemote</span>
-          </div>
-          <div class="connectionBadge" aria-hidden="true">
-            <div class="spinner"></div>
-            <svg class="alertIcon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="10" cy="10" r="7.5" />
-              <path d="M10 6.5v4.2M10 13.5h.01" />
-            </svg>
-            <svg class="playIcon" viewBox="0 0 20 20" fill="currentColor">
-              <path d="M7.5 5.4c0-.9.97-1.45 1.75-1l6.1 3.6c.76.45.76 1.55 0 2l-6.1 3.6c-.78.45-1.75-.1-1.75-1V5.4Z" />
-            </svg>
-          </div>
-          <div id="connectionTitle" data-i18n="conn.connecting">Connecting to your desktop…</div>
+          <canvas id="connectionGrid" aria-hidden="true"></canvas>
+          <div id="connectionTitle" data-i18n="conn.connecting">Connecting to your computer…</div>
           <div id="connectionSub" class="connectionSub" hidden></div>
           <form id="authForm" class="authForm" hidden>
             <div class="authCode" role="group" aria-labelledby="connectionTitle">
@@ -175,11 +176,12 @@
             <button id="unlockSubmit" type="submit" data-i18n="unlock.submit">Unlock</button>
             <p id="unlockError" class="authError" role="alert" hidden></p>
           </form>
+          <p id="approvalNote" data-i18n="conn.approvalHint" hidden>Or allow this device on the computer.</p>
           <div class="connectionActions">
             <button id="resumeVideo" type="button" hidden data-i18n="conn.resumeButton">Resume video</button>
             <button id="switchDirection" hidden data-i18n="conn.switchDirection">Disconnect and switch</button>
             <button id="keepDirection" hidden data-i18n="conn.cancel">Cancel</button>
-            <button id="reconnect" hidden data-i18n="conn.reconnect">Reconnect</button>
+            <button id="reconnect" hidden data-i18n="conn.reconnect">Try again</button>
             <button id="dataSaverButton" type="button" hidden data-i18n="conn.enableDataSaver">Enable Data Saver</button>
             <button id="fallbackH264Button" type="button" hidden data-i18n="conn.tryH264">Switch to H.264</button>
             <button id="copyForAI" type="button" hidden data-i18n="ai.copy">Copy for AI</button>
@@ -188,6 +190,11 @@
         </div>
       </div>
       <nav id="toolbar" aria-label="Desktop controls" data-i18n-aria="toolbar.aria">
+        <button id="homeButton" class="iconOnly" type="button" hidden aria-label="Computers" data-i18n-aria="toolbar.home" title="Computers" data-i18n-title="toolbar.home">
+          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9.75 3.5 5.25 8l4.5 4.5" />
+          </svg>
+        </button>
         <button id="pinBarButton" class="iconOnly" aria-pressed="false" aria-label="Pin toolbar" data-i18n-aria="toolbar.pin" title="Pin toolbar (keep visible)" data-i18n-title="toolbar.pinTitle">
           <svg class="icon pinIcon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M5.5 2.75h5l-.75 4 1.75 2H4.5l1.75-2-.75-4Z" />
@@ -238,6 +245,12 @@
           </svg>
           <span class="btnLabel" data-i18n="toolbar.mouse">Mouse</span>
         </button>
+        <button id="settingsButton" class="iconOnly" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Settings" data-i18n-aria="settings.title" title="Settings" data-i18n-title="settings.title">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+        </button>
         <button id="updateButton" class="iconOnly" hidden aria-haspopup="dialog" aria-expanded="false" aria-label="Update host" data-i18n-aria="update.buttonAria" title="Update host" data-i18n-title="update.buttonAria">
           <svg class="icon update-idle" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="8" cy="8" r="6" />
@@ -269,7 +282,7 @@
         autocapitalize="off"
         spellcheck="false"
       ></textarea>
-      <dialog id="panel">
+      <dialog id="panel" tabindex="-1">
         <div id="panelContent"></div>
         <template id="displayMode">
           <fieldset class="displayMode">
@@ -291,5 +304,9 @@
         </template>
       </dialog>
     </main>
+    <div id="splitKeyboard" role="group" aria-label="Keyboard" data-i18n-aria="toolbar.keys" hidden>
+      <div class="kbDivider" aria-hidden="true"></div>
+      <div class="kbKeys"></div>
+    </div>
   </body>
 </html>

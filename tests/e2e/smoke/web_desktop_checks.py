@@ -386,7 +386,7 @@ def run_direct_touch_thumb_zoom_and_bounce_check(
     time.sleep(0.02)
     touch("touchEnd", [])
     time.sleep(0.03)
-    cdp.evaluate("document.getElementById('dockKeyboard')?.click()", sid)
+    cdp.evaluate("localStorage.setItem('tailremote.setting.keyboard', 'system'); document.getElementById('dockKeyboard')?.click()", sid)
     wait_until(
         lambda: [e["op"] for e in cdp.evaluate("window.__directInputEvents", sid) if e["op"] in (2, 3)] == [2, 3],
         lambda: f"Direct tap before keyboard button was dropped: {cdp.evaluate('window.__directInputEvents', sid)!r}",

@@ -44,6 +44,19 @@ def run_touch_click_checks(cdp, sid, touch, mode):
         touch("touchEnd", [])
         check("second touch released below zoom threshold", left * 2)
 
+    if mode == "trackpad":
+        touch("touchStart", start)
+        touch("touchEnd", [])
+        time.sleep(.08)
+        touch("touchStart", start)
+        for x in (190, 210, 230):
+            touch("touchMove", [point(x)])
+            time.sleep(.02)
+        touch("touchEnd", [])
+        check("tap then drag", left * 2)
+    # Longer than the wait for a second tap, which would turn a hold into a drag.
+    time.sleep(.35)
+
     for action in ("lift", "drag", "cancel", "cancel drag", "second finger", "blur"):
         touch("touchStart", start)
         time.sleep(.55)

@@ -275,6 +275,7 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
                       const orig = RTCPeerConnection.prototype.createDataChannel;
                       const origFetch = window.fetch.bind(window);
                       RTCPeerConnection.prototype.setRemoteDescription = () => new Promise(() => {});
+                      localStorage.setItem('tailremote.setting.keyboard', 'system');
                       window.__androidFrames = [];
                       window.__androidClipboardPosts = [];
                       window.__androidClipboardText = 'clip-paste';
@@ -414,12 +415,13 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
             cdp.call("Input.insertText", {"text": "x"}, session_id=android_sid)
             left_frames = cdp.evaluate("window.__androidFrames.slice()", android_sid)
             expected_left = [
+                {"op": 7, "text": "the"},
                 {"op": 5, "mods": 0, "code": "ArrowLeft"},
                 {"op": 6, "mods": 0, "code": "ArrowLeft"},
                 {"op": 7, "text": "x"},
             ]
             if left_frames != expected_left:
-                raise RuntimeError(f"Active composition + ArrowLeft leaked stale diff: expected={expected_left!r} actual={left_frames!r}")
+                raise RuntimeError(f"Active composition + ArrowLeft failed to send the pending word first:expected={expected_left!r} actual={left_frames!r}")
             cdp.call("Input.insertText", {"text": "teh"}, session_id=android_sid)
             cdp.call("Input.imeSetComposition", {"text": "the", "selectionStart": 3, "selectionEnd": 3}, session_id=android_sid)
             cdp.evaluate("window.__androidFrames.length = 0; [...document.querySelectorAll('#keyBar button')].find(b => b.dataset.key === 'ControlLeft').click()", android_sid)

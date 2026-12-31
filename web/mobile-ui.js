@@ -1,5 +1,9 @@
 import { readStorage, writeStorage } from './api.js';
+import { bindSpaces, bindWheel, installControls } from './controls.js';
+import { clickHaptic, keyHaptic } from './haptics.js';
 import { t } from './i18n.js';
+import { controlKey, getSetting, onSetting, setSetting } from './settings.js';
+import { installSplitKeyboard } from './split-keyboard.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -17,6 +21,7 @@ const KEY_ICONS = {
   AltLeft: '<path d="M3 4h6l6 16h6M14 4h7"/>',
   ShiftLeft: '<path d="M9 19v-6H5l7-8 7 8h-4v6z"/>',
   MetaLeft: '<path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"/>',
+  custom: '<rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M12 5v14M15 9h.01M18.5 9h.01M15 12h.01M18.5 12h.01M15 15.5h3.5"/>',
   hide: '<rect x="2" y="3" width="20" height="12" rx="2"/><path d="M6 7h.01M10 7h.01M14 7h.01M18 7h.01M8 11h8M9 19l3 3 3-3"/>',
 };
 
@@ -58,6 +63,8 @@ export function installMobileUI({
   }
 
   let draggingCount = 0;
+  let splitKeyboard = null;
+  let controls = null;
 
   function refreshTouchMode() {
     if (!touchViewer) {
@@ -73,22 +80,28 @@ export function installMobileUI({
       mouseDock.style.transition = '';
       mouseDock.style.transform = '';
     }
-    setDockHidden(mouseDock, !mouseOn || kbOpen);
+    const isMac = getHost()?.platform === 'macos';
+    const mouseSet = getSetting('controls') === 'mouse';
+    const dockOn = mouseOn && mouseSet && getSetting(controlKey('mouse', 'clicks')) === 'on';
+    $('viewer').dataset.dock = getSetting('dockSize');
+    setDockHidden(mouseDock, !dockOn || kbOpen);
     mouseDock.hidden = false;
     if (dockKeyboard) {
-      setClass(dockKeyboard, 'dock-solo', !mouseOn);
-      setDockHidden(dockKeyboard, kbOpen);
-      dockKeyboard.setAttribute('aria-pressed', String(kbOpen));
-      dockKeyboard.hidden = false;
+      setClass(dockKeyboard, 'dock-solo', !dockOn);
+      setDockHidden(dockKeyboard, kbOpen || splitKeyboard?.isOpen);
+      dockKeyboard.setAttribute('aria-pressed', String(Boolean(kbOpen || splitKeyboard?.isOpen)));
+      dockKeyboard.hidden = !mouseSet;
     }
     if (dockSpaces) {
       setDockHidden(dockSpaces, kbOpen);
-      dockSpaces.hidden = getHost()?.platform !== 'macos';
+      dockSpaces.hidden = !mouseSet || !isMac || getSetting(controlKey('mouse', 'spaces')) === 'off';
     }
+    controls?.update({ hidden: kbOpen, direct: !mouseOn, keyboardOpen: Boolean(splitKeyboard?.isOpen), mac: isMac });
     mouseButton.setAttribute('aria-pressed', String(mouseOn));
     if (mouseOn) input.showCursor();
     else input.syncCursor();
   }
+  for (const name of ['controls', controlKey('mouse', 'clicks'), controlKey('mouse', 'spaces'), 'dockSize']) onSetting(name, refreshTouchMode);
 
   mouseButton.addEventListener('pointerdown', () => {
     input.flushPendingTap?.();
@@ -140,6 +153,7 @@ export function installMobileUI({
         lastY: e.clientY,
         moved: false,
       };
+      clickHaptic();
       input.mouseButtonDown(code);
     });
     btn.addEventListener('pointermove', (e) => {
@@ -171,159 +185,8 @@ export function installMobileUI({
     btn.addEventListener('lostpointercapture', release);
   }
 
-  const mouseWheel = $('mouseWheel');
-  if (mouseWheel) {
-    let wheelDrag = null;
-    let wheelOffset = 0;
-    const wheelAccel = (speedPxPerMs) => {
-      const t = Math.max(0, Math.min(1, (speedPxPerMs - 0.18) / 1.32));
-      return 1 + 1.4 * t * t * (3 - 2 * t);
-    };
-    const tickWheelHold = (now) => {
-      if (!wheelDrag) return;
-      const dt = Math.min(0.05, Math.max(0, (now - wheelDrag.lastTickAt) / 1000));
-      wheelDrag.lastTickAt = now;
-      const offset = wheelDrag.currentY - wheelDrag.startY;
-      const absOffset = Math.abs(offset) * (offset > 0 ? 1.35 : 1);
-      if (absOffset >= 20 && now - wheelDrag.lastMoveAt >= 280 && dt > 0) {
-        const excess = Math.min(48, absOffset - 20);
-        const speed = 110 + excess * 9;
-        const step = Math.sign(offset) * speed * dt;
-        wheelOffset = (wheelOffset + step * 0.45) % 600;
-        mouseWheel.style.setProperty('--wheel-offset', wheelOffset.toFixed(1) + 'px');
-        input.scroll(0, -step);
-      }
-      wheelDrag.autoRaf = requestAnimationFrame(tickWheelHold);
-    };
-    const endWheel = (e, triggerTap) => {
-      if (!wheelDrag || (e && wheelDrag.id !== e.pointerId)) return;
-      const wasScrolled = wheelDrag.scrolled;
-      if (wheelDrag.autoRaf) cancelAnimationFrame(wheelDrag.autoRaf);
-      if (e?.pointerId != null && mouseWheel.hasPointerCapture?.(e.pointerId)) {
-        mouseWheel.releasePointerCapture(e.pointerId);
-      }
-      mouseWheel.classList.remove('held', 'scrolling');
-      wheelDrag = null;
-      if (triggerTap && !wasScrolled) {
-        input.mouseButtonDown(1);
-        input.mouseButtonUp(1);
-      }
-    };
-    mouseWheel.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      try { mouseWheel.setPointerCapture?.(e.pointerId); } catch {}
-      mouseWheel.classList.add('held');
-      const now = performance.now();
-      wheelDrag = {
-        id: e.pointerId,
-        startY: e.clientY,
-        lastY: e.clientY,
-        currentY: e.clientY,
-        scrolled: false,
-        lastMoveAt: now,
-        lastEventAt: now,
-        lastTickAt: now,
-        velEma: 0,
-        autoRaf: 0,
-      };
-    });
-    mouseWheel.addEventListener('pointermove', (e) => {
-      if (!wheelDrag || wheelDrag.id !== e.pointerId) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const now = performance.now();
-      const dy = e.clientY - wheelDrag.lastY;
-      wheelDrag.currentY = e.clientY;
-      if (!wheelDrag.scrolled) {
-        if (Math.abs(e.clientY - wheelDrag.startY) < 4) return;
-        wheelDrag.scrolled = true;
-        mouseWheel.classList.remove('held');
-        mouseWheel.classList.add('scrolling');
-        wheelDrag.lastTickAt = now;
-        wheelDrag.autoRaf = requestAnimationFrame(tickWheelHold);
-      }
-      const gapMs = now - wheelDrag.lastEventAt;
-      wheelDrag.lastEventAt = now;
-      if (gapMs > 90) {
-        wheelDrag.velEma = 0;
-      }
-      if (Math.abs(dy) >= 0.5) {
-        wheelDrag.lastMoveAt = now;
-        const dtMs = Math.max(4, Math.min(80, gapMs));
-        const instSpeed = Math.abs(dy) / dtMs;
-        wheelDrag.velEma = wheelDrag.velEma > 0 ? wheelDrag.velEma * 0.6 + instSpeed * 0.4 : instSpeed;
-      }
-      wheelDrag.lastY = e.clientY;
-      wheelOffset = (wheelOffset + dy) % 600;
-      mouseWheel.style.setProperty('--wheel-offset', wheelOffset.toFixed(1) + 'px');
-      const dirGain = dy > 0 ? 1.45 : 1;
-      const accel = wheelAccel(wheelDrag.velEma);
-      input.scroll(0, -dy * 2.2 * dirGain * accel);
-    });
-    mouseWheel.addEventListener('pointerup', (e) => endWheel(e, true));
-    mouseWheel.addEventListener('pointercancel', (e) => endWheel(e, false));
-    mouseWheel.addEventListener('lostpointercapture', (e) => endWheel(e, false));
-  }
-
-  if (dockSpaces) {
-    const FIRE_PX = 22;
-    const REARM_PX = 10;
-    let stick = null;
-    let moved = false;
-    const combo = (modCode, keyCode) => {
-      input.flushPendingTap?.();
-      input.keyCombo(modCode, keyCode);
-    };
-    const setKnob = (x, y) => {
-      dockSpaces.style.setProperty('--knob-x', x.toFixed(1) + 'px');
-      dockSpaces.style.setProperty('--knob-y', y.toFixed(1) + 'px');
-    };
-    const release = (e) => {
-      if (e.pointerId !== stick?.id) return;
-      stick = null;
-      dockSpaces.classList.remove('held');
-      setKnob(0, 0);
-    };
-    dockSpaces.addEventListener('mousedown', (e) => e.preventDefault());
-    dockSpaces.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      if (stick) return;
-      stick = { id: e.pointerId, x: e.clientX, y: e.clientY, fired: false };
-      moved = false;
-      dockSpaces.classList.add('held');
-      try { dockSpaces.setPointerCapture(e.pointerId); } catch {}
-    });
-    dockSpaces.addEventListener('pointermove', (e) => {
-      if (e.pointerId !== stick?.id) return;
-      const dx = e.clientX - stick.x;
-      const dy = e.clientY - stick.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist >= 8) moved = true;
-      const pull = dist ? (5 * Math.tanh(dist / 20)) / dist : 0;
-      setKnob(dx * pull, dy * pull);
-      if (stick.fired) {
-        if (dist < REARM_PX) stick.fired = false;
-        return;
-      }
-      if (dist < FIRE_PX) return;
-      if (Math.abs(dx) > Math.abs(dy)) combo('ControlLeft', dx < 0 ? 'ArrowLeft' : 'ArrowRight');
-      else if (dy < 0) combo('ControlLeft', 'ArrowUp');
-      else {
-        input.flushPendingTap?.();
-        input.keyTap('Escape');
-      }
-      stick.fired = true;
-    });
-    dockSpaces.addEventListener('pointerup', release);
-    dockSpaces.addEventListener('pointercancel', release);
-    dockSpaces.addEventListener('lostpointercapture', release);
-    dockSpaces.onclick = (e) => {
-      e.stopPropagation();
-      if (moved && e.detail) return;
-      combo('MetaLeft', 'Space');
-    };
-  }
+  if ($('mouseWheel')) bindWheel($('mouseWheel'), input);
+  if (dockSpaces) bindSpaces(dockSpaces, input);
 
   const KB_DISMISS_DEBOUNCE_MS = 300;
   const unobstructedHeightByWidth = new Map();
@@ -485,7 +348,10 @@ export function installMobileUI({
       if (!text) b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${KEY_ICONS[key]}</svg>`;
       b.addEventListener('pointerdown', (e) => e.preventDefault());
       b.addEventListener('mousedown', (e) => e.preventDefault());
-      b.onclick = onclick;
+      b.onclick = (event) => {
+        keyHaptic();
+        onclick(event);
+      };
       keyBar.append(b);
       return b;
     };
@@ -498,6 +364,13 @@ export function installMobileUI({
     addCombo('KeyV', 'Paste');
     addCombo('KeyZ', 'Undo', 'keyBarSplit');
     addTap('ArrowUp', 'Up');
+    if (platform === 'macos' && splitKeyboard) {
+      addKey('custom', t('keys.custom'), () => {
+        setSetting('keyboard', 'custom');
+        resetKeyboardUi({ closeInput: true });
+        splitKeyboard.open();
+      });
+    }
     const hideBtn = addKey('hide', t('keys.hide'), () => {
       resetKeyboardUi({ closeInput: true });
       if (input.isAndroidProxy?.()) hideBtn.blur?.();
@@ -546,15 +419,30 @@ export function installMobileUI({
     });
   }
 
+  if (touchViewer && $('splitKeyboard')) {
+    splitKeyboard = installSplitKeyboard({
+      root: $('splitKeyboard'),
+      input,
+      useSystemKeyboard: () => input.openSoftKeyboard(),
+      onToggle: refreshTouchMode,
+    });
+  }
+
   const toggleSoftKeyboard = () => {
     input.flushPendingTap?.();
     closePanel();
-    if (input.isSoftKeyboardOpen()) {
+    if (splitKeyboard && getSetting('keyboard') === 'custom' && getHost()?.platform === 'macos') {
+      if (splitKeyboard.isOpen) splitKeyboard.close();
+      else splitKeyboard.open();
+    } else if (input.isSoftKeyboardOpen()) {
       input.closeSoftKeyboard();
     } else {
       input.openSoftKeyboard();
     }
   };
+  if (touchViewer && $('controls')) {
+    controls = installControls({ root: $('controls'), input, keyboardButton: dockKeyboard, toggleKeyboard: toggleSoftKeyboard });
+  }
   if (dockKeyboard) {
     dockKeyboard.onclick = (e) => {
       e.stopPropagation();
@@ -562,7 +450,16 @@ export function installMobileUI({
     };
   }
 
-  return { refreshTouchMode };
+  return {
+    refreshTouchMode,
+    isKeyboardOpen: () => Boolean(splitKeyboard?.isOpen),
+    releaseKeys: () => splitKeyboard?.releaseAll(),
+    closeKeyboard() {
+      if (!splitKeyboard?.isOpen) return false;
+      splitKeyboard.close();
+      return true;
+    },
+  };
 }
 
 export function installBarDrag(toolbar, clearHideTimer, scheduleHide, restoreStageFocus) {
@@ -584,7 +481,7 @@ export function installBarDrag(toolbar, clearHideTimer, scheduleHide, restoreSta
   }
 
   function resize() {
-    const width = window.innerWidth;
+    const width = viewer.clientWidth || window.innerWidth;
     const margin = Math.max(48, Math.round(width * 0.08));
     limit = Math.max(0, Math.floor((width - toolbar.offsetWidth) / 2 - margin));
     const x = pointer?.dragging ? clamp(offset) : Math.round(ratio * limit);

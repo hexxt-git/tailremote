@@ -66,6 +66,9 @@ export function getClientId(storage) {
   return id;
 }
 
+// A sleeping computer swallows requests, and the browser alone would wait minutes.
+const TIMEOUTS = { '/api/status': 8000, '/api/offer': 20000 };
+
 export async function api(path, method = 'GET', body, { signal } = {}) {
   if (method === 'GET' && path === '/api/status' && body === undefined && window.__trInitialStatus) {
     const initial = window.__trInitialStatus;
@@ -85,12 +88,12 @@ export async function api(path, method = 'GET', body, { signal } = {}) {
         cache: 'no-store',
         headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
         body: body === undefined ? undefined : JSON.stringify(body),
-        signal,
+        signal: signal ?? (TIMEOUTS[path] ? AbortSignal.timeout(TIMEOUTS[path]) : undefined),
       });
     }
     text = await response.text();
   } catch (err) {
-    if (err instanceof TypeError) {
+    if (err instanceof TypeError || err?.name === 'TimeoutError') {
       const error = new Error(t('conn.lost'));
       error.detail = err.message || String(err);
       error.cause = err;

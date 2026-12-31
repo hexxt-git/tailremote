@@ -81,9 +81,8 @@ export function renderStreamPanel({
   getSwapCtrlCmd,
   setSwapCtrlCmd,
   getCurrent,
-  save,
   setDataSaver,
-  refreshHud,
+  setLiveStats,
   subscribeRtcStats,
   getLatestRtcStats,
   closePanel,
@@ -105,13 +104,7 @@ export function renderStreamPanel({
     if (modeButtons[1]) modeButtons[1].setAttribute('aria-pressed', String(Boolean(isSaver)));
   };
   content.append(el('p', t('panel.streamModeDesc'), 'sub'));
-  switchField(content, t('panel.statsHud'), prefs.hud, (on) => {
-    const currentPrefs = getPrefs();
-    if (!currentPrefs) return;
-    currentPrefs.hud = on;
-    save();
-    refreshHud();
-  });
+  switchField(content, t('panel.statsHud'), prefs.hud, setLiveStats);
   if (getHost()?.platform === 'windows') {
     const cadBtn = el('button', t('panel.sendCad'), 'panelActionBtn');
     cadBtn.type = 'button';
@@ -134,8 +127,8 @@ export function renderStreamPanel({
     readings.append(el('dt', label), value);
     return value;
   }
-  const sender = reading('Host Encoder');
-  const receiver = reading('Browser Decoder');
+  const sender = reading('Sent by the computer');
+  const receiver = reading('Played on this device');
   const network = reading('Connection');
   const relayFixRow = el('dd', null, 'relay-fix-row');
   relayFixRow.hidden = true;

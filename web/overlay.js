@@ -1,5 +1,6 @@
 import { api, readStorage, removeStorage, writeStorage } from './api.js';
 import { copyTextToClipboard } from './clipboard-data.js';
+import { createConnectionGrid } from './connection-grid.js';
 import { getLanguage, localizeError, t } from './i18n.js';
 import { formatNetworkPath, initConnectionAuth } from './panels.js';
 import { findSelectedCandidatePair } from './rtc-stats.js';
@@ -150,6 +151,12 @@ export function resolveHostCaptureCause(status) {
   return null;
 }
 
+/** The first sentence becomes the heading of a failure, the rest the line under it. */
+export function splitMessage(text) {
+  const [, first, rest] = /^(.+?(?:[.!?](?=\s)|[。！？]))\s*(\S.*)$/s.exec(text) ?? [null, text, ''];
+  return [first.replace(/[.。]$/, ''), rest];
+}
+
 let activeTouchCursorShape = 'default';
 
 export function setTouchCursorShape(shape) {
@@ -227,6 +234,47 @@ export function initOverlay({
   let hostCauseProbeAt = 0;
   let hostCauseCached = null;
   activeTouchCursorShape = 'default';
+
+  const connection = $('connection');
+  const grid = createConnectionGrid($('connectionGrid'));
+  let phase = 'search';
+  let slowNoteTimer;
+  const syncGrid = () => {
+    const { classList } = connection;
+    grid.set(
+      connection.hidden ? 'done'
+        : classList.contains('resume-needed') ? 'play'
+          : !$('authForm').hidden || !$('unlockForm').hidden ? 'wait'
+            : classList.contains('failed') && !classList.contains('retrying') ? 'failed'
+              : phase,
+    );
+  };
+  const setPhase = (next) => {
+    phase = next;
+    syncGrid();
+  };
+  new MutationObserver(syncGrid).observe(connection, {
+    attributes: true, attributeFilter: ['hidden', 'class'], subtree: true,
+  });
+
+  const setMessage = (text, failed) => {
+    const [title, detail] = failed ? splitMessage(text) : [text, ''];
+    $('connectionTitle').textContent = title;
+    $('connectionSub').textContent = detail;
+    $('connectionSub').hidden = !detail;
+  };
+
+  // Covers the wait before there is a session to diagnose.
+  const armSlowNote = () => {
+    clearTimeout(slowNoteTimer);
+    const seq = connectionShowSeq;
+    slowNoteTimer = setTimeout(() => {
+      if (seq !== connectionShowSeq || phase !== 'search' || connection.hidden || !$('connectionSub').hidden) return;
+      if (!$('authForm').hidden || !$('unlockForm').hidden) return;
+      $('connectionSub').textContent = t('conn.diagIce');
+      $('connectionSub').hidden = false;
+    }, 4000);
+  };
 
   const probeHostCaptureCause = async (force = false) => {
     const now = Date.now();
@@ -587,11 +635,15 @@ export function initOverlay({
     if (hostUpdating) return;
     const seq = ++connectionShowSeq;
     clearPlaybackResume();
-    $('connectionSub').hidden = true;
     clearConnectOverlay();
-    $('connection').hidden = false;
-    $('connection').classList.toggle('failed', failed);
-    $('connectionTitle').textContent = title;
+    connection.hidden = false;
+    connection.classList.toggle('failed', failed);
+    connection.classList.remove('retrying');
+    connection.classList.toggle('bare', !failed || !getPrefs() || Boolean(window.__trApp));
+    setPhase('search');
+    setMessage(title, failed);
+    if (failed) clearTimeout(slowNoteTimer);
+    else armSlowNote();
     $('unlockForm').reset();
     $('unlockForm').hidden = true;
     hideAuth();
@@ -614,7 +666,7 @@ export function initOverlay({
         void probeHostCaptureCause(true).then((cause) => {
           if (seq !== connectionShowSeq || hostUpdating || $('connection').hidden || !$('connection').classList.contains('failed')) return;
           if (!cause) return;
-          $('connectionTitle').textContent = cause.message;
+          setMessage(cause.message, true);
           $('dataSaverButton').hidden = true;
           $('fallbackH264Button').hidden = true;
           $('reconnect').hidden = false;
@@ -667,6 +719,13 @@ export function initOverlay({
 
   const startSlowConnectDiag = (curSession) => {
     clearSlowConnect();
+    const showPhase = () => {
+      if (getCurrent() === curSession && !hostUpdating) {
+        setPhase(curSession.pc.connectionState === 'connected' ? 'ready' : 'connect');
+      }
+    };
+    showPhase();
+    curSession.pc.addEventListener?.('connectionstatechange', showPhase);
     const isStale = () => (
       hostUpdating ||
       getCurrent() !== curSession ||
@@ -737,6 +796,13 @@ export function initOverlay({
   };
 
   const { showAuth, hideAuth, showLocked } = initConnectionAuth({ showConnection, getHost, load });
+
+  $('connectionHome').hidden = !window.__trApp?.home;
+  $('connectionHome').onclick = () => location.assign(window.__trApp.home);
+  // Until the computer answers, the failure stays on screen and only the grid shows the new attempt.
+  $('reconnect').addEventListener('click', () => connection.classList.add('retrying'));
+  connection.classList.add('bare');
+  armSlowNote();
 
   $('connection').addEventListener('click', (e) => {
     if (!onPlaybackResume || e.target.closest('button:not(#resumeVideo), a, input, form')) return;

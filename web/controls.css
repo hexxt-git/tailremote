@@ -1,0 +1,249 @@
+#controls {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+}
+#controls.ctlOff {
+  opacity: 0;
+}
+#controls.ctlOff .ctl {
+  pointer-events: none;
+}
+#controls :is(.ctl, .ctlGroup)[hidden],
+#controls.typing .ctlKeyboard,
+#controls.direct .needsPointer,
+#controls.notMac :is([data-toggle='spaces'], [data-toggle='overview']) {
+  display: none;
+}
+.ctlGroup {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+#controls > .ctlGroup {
+  position: absolute;
+  bottom: calc(max(12px, var(--safe-bottom)) + 8px);
+  zoom: var(--dock-zoom, 1);
+}
+body.kb-narrow #controls > .ctlGroup {
+  zoom: calc(0.78 * var(--dock-zoom, 1));
+}
+#controls > .left,
+#controls.mirror > .right {
+  left: max(14px, var(--safe-left));
+  right: auto;
+  flex-direction: column;
+  align-items: flex-start;
+}
+#controls > .right,
+#controls.mirror > .left {
+  right: max(14px, var(--safe-right));
+  left: auto;
+  flex-direction: column;
+  align-items: flex-end;
+}
+#controls > .middle {
+  left: 50%;
+  transform: translateX(-50%);
+}
+#controls > .side {
+  right: 6px;
+  bottom: auto;
+  top: 50%;
+  transform: translateY(-50%);
+}
+#controls.mirror > .side {
+  right: auto;
+  left: 6px;
+}
+
+.ctl {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: rgba(18, 18, 22, 0.44);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  backdrop-filter: blur(12px) saturate(140%);
+  color: rgba(244, 244, 245, 0.92);
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+.ctl:is(.held, .scrolling, :active):not(.ctlStick, .ctlSpaces, .ctlPad) {
+  background: rgba(59, 130, 246, 0.36);
+  border-color: rgba(96, 165, 250, 0.65);
+}
+.ctl svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.ctl svg .fill {
+  fill: rgba(255, 255, 255, 0.5);
+  stroke: none;
+}
+.ctlRound {
+  width: 52px;
+  height: 52px;
+}
+.ctlKeyboard svg {
+  width: 46px;
+  height: 46px;
+}
+
+.ctlSpaces {
+  width: 56px;
+  height: 56px;
+}
+.ctlSpaces.large {
+  width: 92px;
+  height: 92px;
+}
+.ctlStick {
+  width: 116px;
+  height: 116px;
+}
+.ctlStick.small {
+  width: 84px;
+  height: 84px;
+}
+.ctl:is(.ctlSpaces, .ctlStick, .ctlPad) svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  stroke-width: 1.2;
+}
+.ctl:is(.ctlSpaces, .ctlStick) path {
+  opacity: 0.6;
+}
+.ctl .knob {
+  fill: rgba(255, 255, 255, 0.16);
+}
+/* The knob moves in screen pixels, which the picture's own scale would shrink. */
+.ctl:is(.ctlSpaces, .ctlStick) svg:has(.knob) .knob {
+  transform: translate(calc(var(--knob-x, 0px) * var(--knob-scale)), calc(var(--knob-y, 0px) * var(--knob-scale)));
+  transition: transform 0.2s var(--ease);
+}
+.ctlSpaces { --knob-scale: 0.82; }
+.ctlSpaces.large { --knob-scale: 0.5; }
+.ctlStick { --knob-scale: 0.4; }
+.ctlStick.small { --knob-scale: 0.55; }
+.ctl.held .knob {
+  fill: rgba(59, 130, 246, 0.6);
+  transition: none !important;
+}
+
+.ctlPad {
+  width: 92px;
+  height: 92px;
+  border: 0;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.ctlPad .padShape {
+  fill: rgba(18, 18, 22, 0.44);
+  stroke: rgba(255, 255, 255, 0.24);
+  stroke-width: 0.6;
+}
+.ctlPad [data-side] {
+  opacity: 0.75;
+}
+.ctlPad[data-push='left'] [data-side='left'],
+.ctlPad[data-push='right'] [data-side='right'],
+.ctlPad[data-push='up'] [data-side='up'],
+.ctlPad[data-push='down'] [data-side='down'] {
+  opacity: 1;
+  stroke: #60a5fa;
+  stroke-width: 2.4;
+}
+
+.ctlFace {
+  display: grid;
+  grid-template: 'keyboard .' auto 'left right' auto / auto auto;
+  gap: 10px;
+}
+.ctlFace .ctlKeyboard {
+  grid-area: keyboard;
+}
+.ctlFace .ctlRound {
+  width: 58px;
+  height: 58px;
+}
+.ctlFace .ctlRound:nth-child(2) {
+  grid-area: right;
+  margin-top: -34px;
+  margin-bottom: 34px;
+}
+.ctlFace .ctlRound:nth-child(3) {
+  grid-area: left;
+}
+/* Without the keyboard button above it, the raised button needs that row for itself. */
+#controls.typing .ctlFace {
+  padding-top: 34px;
+}
+
+.ctlBlock {
+  gap: 6px;
+}
+.ctlHalf {
+  width: 68px;
+  height: 92px;
+  border-radius: 34px 12px 12px 34px;
+}
+.ctlHalf:last-child {
+  border-radius: 12px 34px 34px 12px;
+}
+.ctlWheel {
+  width: 30px;
+  height: 92px;
+  overflow: hidden;
+}
+.ctlWheel.tall {
+  width: 34px;
+  height: min(220px, 44cqh);
+  height: min(220px, 44vh);
+}
+.ctlRidges {
+  position: absolute;
+  inset: 8px 7px;
+  background-image: repeating-linear-gradient(to bottom, rgba(255, 255, 255, 0.36) 0 1.5px, transparent 1.5px 7px);
+  background-position: 0 var(--wheel-offset, 0px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 22%, #000 78%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 22%, #000 78%, transparent);
+  pointer-events: none;
+}
+.ctlWide {
+  width: 84px;
+  height: 52px;
+  border-radius: 26px 10px 10px 26px;
+}
+.ctlWide:last-child {
+  border-radius: 10px 26px 26px 10px;
+}
+.middle:has(.ctlWide) {
+  gap: 6px;
+}
+.ctlStep {
+  width: 66px;
+  height: 52px;
+  border-radius: 18px;
+}
+.middle:has(.ctlStep) {
+  gap: 8px;
+}

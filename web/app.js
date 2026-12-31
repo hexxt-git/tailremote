@@ -1,6 +1,6 @@
 import { api, readStorage, writeStorage } from './api.js';
-import { setAudioOffer } from './codec.js';
-import { bumpDisplayModeVersion, neighbourDisplay, normalizeMacVirtualTarget, resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget } from './display-mode.js';
+import { canReceiveHEVC, setAudioOffer } from './codec.js';
+import { bumpDisplayModeVersion, fitStrip, neighbourDisplay, normalizeMacVirtualTarget, resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget } from './display-mode.js';
 import { installDisplaySwitcher } from './display-switcher.js';
 import { initLanguage, onLanguageChange, t } from './i18n.js';
 import { createZoom, createDesktopView } from './zoom.js';
@@ -10,6 +10,7 @@ import { installMobileUI } from './mobile-ui.js';
 import { installPanels } from './panels.js';
 import { $, initOverlay } from './overlay.js';
 import { initSession } from './session.js';
+import { getSetting, onSetting, setSetting } from './settings.js';
 
 function measureViewerHz() {
   return new Promise((resolve) => {
@@ -112,8 +113,9 @@ function startViewer() {
   }
   function streamMode(p = prefs) {
     const dataSaver = Boolean(p?.dataSaver);
+    const limit = Number(getSetting('frameRate')) || Infinity;
     return {
-      fps: dataSaver ? 30 : Math.min(hostRefreshTier(), viewerHz),
+      fps: dataSaver ? 30 : Math.min(hostRefreshTier(), viewerHz, limit),
       ...(host?.supportsQualityMode ? { dataSaver } : { updateBitrate: true, maxBitrateMbps: dataSaver ? 3 : null }),
     };
   }
@@ -153,6 +155,13 @@ function startViewer() {
       }
     });
   }
+
+  onSetting('frameRate', () => {
+    if (!display || !prefs) return;
+    prefs.fps = streamMode(prefs).fps;
+    save();
+    applyViewerFps();
+  });
 
   function canReprobeViewerHz() {
     return (
@@ -224,6 +233,7 @@ function startViewer() {
     $('displayMismatchDot').hidden = !mismatch;
     setLabel('qualityButton', prefs.dataSaver ? t('panel.dataSaver') : t('panel.auto'));
     $('qualityButton').title = t('toolbar.streamTitle');
+    panels?.syncSettings();
   }
 
   function restoreStageFocus(expectedEl) {
@@ -245,12 +255,15 @@ function startViewer() {
     setLabel('sound', t('toolbar.sound'));
     $('sound').setAttribute('aria-pressed', String(active));
     $('sound').title = active ? t('toolbar.mute') : t('toolbar.unmute');
+    panels?.syncSettings();
   }
 
-  $('sound').onclick = async () => {
+  const soundOn = () => Boolean(prefs?.audio && !video.muted);
+  $('sound').onclick = () => setSound(!soundOn());
+
+  async function setSound(enable) {
     const activeSession = getCurrent();
-    if (!prefs || !activeSession?.id) return;
-    const enable = !(prefs.audio && !video.muted);
+    if (!prefs || !activeSession?.id || $('sound').disabled) return;
     prefs.audio = enable;
     save();
     video.muted = !enable;
@@ -285,9 +298,10 @@ function startViewer() {
       sound.title = t('toolbar.unmute');
     } finally {
       if (getCurrent() === activeSession) sound.disabled = false;
+      panels?.syncSettings();
       restoreStageFocus(sound);
     }
-  };
+  }
 
   // Hide the toolbar fullscreen toggle in macOS standalone --app= windows; keep it on Windows.
   const isMacClient = /Mac/i.test(navigator.platform || navigator.userAgent) && !/iPhone|iPad|iPod/i.test(navigator.userAgent);
@@ -300,7 +314,7 @@ function startViewer() {
       (window.innerWidth >= screen.width - 2 && window.innerHeight >= screen.availHeight - 2));
   const syncFullscreenButton = () => {
     const active = Boolean(document.fullscreenElement);
-    const hideFull = !document.fullscreenEnabled || isMacStandalone() || (!active && isOsFullscreen());
+    const hideFull = Boolean(window.__trApp) || !document.fullscreenEnabled || isMacStandalone() || (!active && isOsFullscreen());
     setLabel('full', active ? t('toolbar.exitFullscreen') : t('toolbar.fullscreen'));
     $('full').dataset.fullscreen = String(active);
     $('full').hidden = hideFull;
@@ -326,7 +340,7 @@ function startViewer() {
   syncFullscreenButton();
   $('full').onclick = async () => {
     if (document.fullscreenElement) await document.exitFullscreen();
-    else if (!isMacStandalone() && !isOsFullscreen()) await $('viewer').requestFullscreen();
+    else if (!isMacStandalone() && !isOsFullscreen()) await document.documentElement.requestFullscreen();
     stage.focus({ preventScroll: true });
   };
 
@@ -345,13 +359,17 @@ function startViewer() {
       scheduleHide();
     }
   }
-  $('pinBarButton').onclick = () => {
-    toolbarPinned = !toolbarPinned;
+  function setToolbarPinned(pinned) {
+    toolbarPinned = pinned;
     writeStorage('localStorage', 'tailremote.pinBar', toolbarPinned ? '1' : '0');
     refreshPin();
+  }
+  $('pinBarButton').onclick = () => {
+    setToolbarPinned(!toolbarPinned);
     restoreStageFocus($('pinBarButton'));
   };
-  function reveal(delay = 2400) {
+  const hideDelay = () => ({ 5: 5000, 10: 10000 })[getSetting('toolbarDelay')] ?? 2400;
+  function reveal(delay = hideDelay()) {
     toolbar.classList.remove('collapsed');
     $('revealBar').classList.remove('visible');
     scheduleHide(delay);
@@ -366,10 +384,10 @@ function startViewer() {
     toolbar.classList.add('collapsed');
     $('revealBar').classList.add('visible');
   }
-  function scheduleHide(delay = 2400) {
+  function scheduleHide(delay) {
     clearTimeout(hideTimer);
     if (!canCollapse()) return;
-    const baseMs = typeof delay === 'number' ? delay : 2400;
+    const baseMs = typeof delay === 'number' ? delay : hideDelay();
     const waitMs = Math.max(baseMs, initialHideUntil - performance.now());
     hideTimer = setTimeout(() => {
       if (toolbarPinned || toolbar.matches(':focus-within') || panel.open) return;
@@ -555,6 +573,20 @@ function startViewer() {
     host = { ...host, displays: known ? host.displays.map((d) => (d.id === next.id ? next : d)) : [...host.displays, next] };
   }
 
+  const hostCodecs = () => (Array.isArray(host?.codecs) ? host.codecs : []);
+  const canUseHevc = () => hostCodecs().includes('H265') && canReceiveHEVC();
+  function chosenCodec() {
+    if (debugCodec !== 'auto') return hostCodecs().includes(debugCodec) ? debugCodec : 'auto';
+    const codec = getSetting('codec');
+    return codec === 'auto' || (codec === 'H265' ? canUseHevc() : hostCodecs().includes(codec)) ? codec : 'auto';
+  }
+  onSetting('codec', () => {
+    if (!prefs || prefs.codec === chosenCodec()) return;
+    prefs.codec = chosenCodec();
+    session.resetHevcAutoFallback();
+    if (getCurrent()) session.connect();
+  });
+
   function adoptDisplay(next, push, touch) {
     rememberDisplay(next);
     display = next;
@@ -572,10 +604,8 @@ function startViewer() {
       prefs.dataSaver = Boolean(prefs.dataSaver);
     }
     if (touch) prefs.touch = touch;
-    prefs.codec = debugCodec;
+    prefs.codec = chosenCodec();
     prefs.fps = streamMode(prefs).fps;
-    const hostCodecs = Array.isArray(host.codecs) ? host.codecs : [];
-    if (prefs.codec !== 'auto' && !hostCodecs.includes(prefs.codec)) prefs.codec = 'auto';
     save();
     writeStorage('localStorage', 'tailremote.lastDisplay', display.id);
     const path = '/display/' + encodeURIComponent(display.id) + location.search;
@@ -612,22 +642,31 @@ function startViewer() {
   function fitActive() {
     return Boolean(fit.browser && display?.isVirtual && host?.platform === 'macos');
   }
-  const keyboardOpen = () => touchViewer && !keyBar.hidden;
+  const keyboardOpen = () => touchViewer && (!keyBar.hidden || document.body.classList.contains('kb-open'));
+  // Its keyboard shrinks the page, which says nothing about the picture.
+  const typingElsewhere = () => touchViewer && document.activeElement !== $('softKeyboard') &&
+    Boolean(document.activeElement?.matches('input, textarea, [contenteditable=true]'));
   const fitsKeyboard = () => fitActive() && fit.keyboard && keyboardOpen();
 
   function fitTarget(target = display) {
-    if (keyboardOpen() && !fit.keyboard) return null;
-    const width = Math.round(window.innerWidth);
-    const height = Math.round(keyboardOpen()
-      ? keyBar.getBoundingClientRect().top
-      : window.visualViewport?.height || window.innerHeight);
+    if ((keyboardOpen() && !fit.keyboard) || typingElsewhere()) return null;
+    const custom = document.body.classList.contains('kb-open');
+    const width = Math.round(custom ? $('viewer').clientWidth : window.innerWidth);
+    const height = Math.round(custom
+      ? $('viewer').clientHeight
+      : keyboardOpen()
+        ? keyBar.getBoundingClientRect().top
+        : window.visualViewport?.height || window.innerHeight);
     if (width < 100 || height < 100) return null;
     const hiDPI = target?.width > 0 ? target.pixelWidth / target.width >= 1.5 : window.devicePixelRatio >= 1.5;
-    return normalizeMacVirtualTarget({ width, height, hiDPI });
+    // The picture is centred, so a shorter display leaves an equal strip above and below it.
+    const cutout = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-top')) || 0;
+    const strip = touchViewer ? fitStrip(height, cutout) : 0;
+    return normalizeMacVirtualTarget({ width, height: height - 2 * strip, hiDPI });
   }
 
   function syncFitLayout() {
-    const covered = fitsKeyboard() ? Math.max(0, window.innerHeight - keyBar.getBoundingClientRect().top) : 0;
+    const covered = fitsKeyboard() && !keyBar.hidden ? Math.max(0, window.innerHeight - keyBar.getBoundingClientRect().top) : 0;
     stage.style.bottom = covered ? covered + 'px' : '';
     if (covered) zoom?.setKeyboardInset?.(0);
   }
@@ -733,7 +772,7 @@ function startViewer() {
       if (!hasPlayedFirstFrame) {
         hasPlayedFirstFrame = true;
         initialHideUntil = performance.now() + 2800;
-        reveal(2800);
+        reveal(Math.max(2800, hideDelay()));
       } else {
         scheduleHide();
       }
@@ -762,6 +801,36 @@ function startViewer() {
     reveal();
     if (e?.detail > 0) restoreStageFocus($('revealBar'));
   };
+  // Set by the Android app, which serves this page itself.
+  const appHome = window.__trApp?.home;
+  $('homeButton').hidden = !appHome;
+  $('homeButton').onclick = () => location.assign(appHome);
+  if (appHome) {
+    // Lets the app keep the screen on only while a picture is showing.
+    const report = () => fetch('/app/session?live=' + ($('connection').hidden ? 1 : 0)).catch(() => {});
+    new MutationObserver(report).observe($('connection'), { attributes: true, attributeFilter: ['hidden'] });
+    report();
+    // A hidden app would keep receiving video. Coming back reconnects.
+    let backgroundTimer = 0;
+    let silenced = false;
+    document.addEventListener('visibilitychange', () => {
+      clearTimeout(backgroundTimer);
+      if (document.visibilityState !== 'visible') {
+        silenced ||= !video.muted;
+        video.muted = true;
+        backgroundTimer = setTimeout(() => session.stopSession(), 30000);
+      } else if (silenced) {
+        silenced = false;
+        if (prefs?.audio) video.muted = false;
+      }
+    });
+    // The Android back button. True means something on this page was closed.
+    window.__trBack = () => {
+      if (!panel.open) return closeKeyboard();
+      panels.closePanel();
+      return true;
+    };
+  }
   $('switchDirection').onclick = () => session.connect(true);
   $('keepDirection').onclick = () => overlay.showConnection(t('conn.kept'), true);
   $('reconnect').onclick = () => load(true);
@@ -778,6 +847,7 @@ function startViewer() {
     if (overlay.hostUpdating || !display || !prefs) return;
     session.resetStartupRecovery();
     session.resetHevcAutoFallback();
+    if (getSetting('codec') === 'H265') setSetting('codec', 'H264');
     prefs.codec = 'H264';
     save();
     refreshBadges();
@@ -879,6 +949,18 @@ function startViewer() {
     newVirtualTarget,
     getFit: () => fit,
     setFit,
+    prefDefaults: DEFAULTS,
+    canUseHevc,
+    soundOn,
+    setSound,
+    getToolbarPinned: () => toolbarPinned,
+    setToolbarPinned,
+    setTouchMode: (mode) => {
+      input.flushPendingTap?.();
+      prefs.touch = mode;
+      save();
+      refreshTouchMode();
+    },
   });
   displaySwitcher = installDisplaySwitcher({
     toolbar,
@@ -898,7 +980,7 @@ function startViewer() {
   const keyboardZoom = Object.create(zoom, {
     setKeyboardInset: { value: (...args) => zoom.setKeyboardInset?.(...(fitsKeyboard() ? [0] : args)) },
   });
-  const { refreshTouchMode } = installMobileUI({
+  const { refreshTouchMode, closeKeyboard, releaseKeys } = installMobileUI({
     touchViewer,
     zoom: keyboardZoom,
     input,

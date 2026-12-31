@@ -1,7 +1,11 @@
+import { clickHaptic, grabHaptic } from './haptics.js';
 import { clearPendingWheel } from './input-sender.js';
 import { installSoftKeyboard } from './input-soft-keyboard.js';
+import { getSetting } from './settings.js';
 
 const clamp = (n) => Math.max(0, Math.min(1, n));
+
+export const scrollGain = () => getSetting('scrollSpeed') * (getSetting('naturalScroll') === 'on' ? 1 : -1);
 
 export function mouseGain(frameWidth, speedPxPerMs) {
   if (!Number.isFinite(frameWidth) || !Number.isFinite(speedPxPerMs)) return 1;
@@ -219,7 +223,7 @@ export function installTouchInput({
         const instSpeed = dist / dtMs;
         mouseVelEma = mouseVelEma > 0 ? mouseVelEma * 0.55 + instSpeed * 0.45 : instSpeed;
       }
-      g = mouseGain(frame.width, mouseVelEma);
+      g = mouseGain(frame.width, mouseVelEma) * getSetting('pointerSpeed');
     } else {
       mouseLastTs = now;
       mouseVelEma = 0;
@@ -231,7 +235,14 @@ export function installTouchInput({
       renderCursor();
       return;
     }
-    if (zoom.isZoomed && (dx || dy)) {
+    if (dx || dy) revealCursor();
+    else renderCursor();
+  }
+
+  /** Pans a zoomed picture until the pointer is in view. */
+  function revealCursor() {
+    const { frame, viewport } = zoom;
+    if (frame && viewport && zoom.isZoomed) {
       const sx = frame.left + frame.width * state.pos.x;
       const sy = frame.top + frame.height * state.pos.y;
       const margin = Math.min(32, viewport.width * 0.12, viewport.height * 0.12);
@@ -307,6 +318,7 @@ export function installTouchInput({
   function emitPendingTap(tap, direct = false) {
     if (!tap || !tap.target) return;
     state.pos = tap.target;
+    clickHaptic();
     pulseCursorClick();
     pointer('move', 0, tap.mods, 0, direct, false);
     pointer('down', 0, tap.mods, 0, direct, false);
@@ -516,6 +528,7 @@ export function installTouchInput({
   function clickGesture(button) {
     if (gesture.direct && !gesture.target) return;
     const mods = modifiers();
+    clickHaptic();
     pulseCursorClick();
     pressGestureButton(button, mods);
     pointer('up', button, mods);
@@ -525,6 +538,47 @@ export function installTouchInput({
     stopEdgeAutoPan();
     if (gesture?.drag) pointer('up', 0, modifiers());
     clearTimeout(holdTimer);
+  }
+
+  // Trackpad mode: a tap, then a second touch that stays or slides, drags.
+  // Direct mode uses the same movement for one-finger zoom.
+  const TAP_DRAG_WINDOW_MS = 280;
+  const TAP_DRAG_RADIUS = 60;
+  const TAP_DRAG_HOLD_MS = 150;
+  const TAP_DRAG_SLOP = 8;
+  // A finger that ran out of room near the edge may land again and carry on.
+  // Anywhere else the drop is immediate.
+  const DRAG_LOCK_MS = 260;
+  const DRAG_LOCK_EDGE = 44;
+  let lastTap = null;
+  let dragLockTimer = 0;
+
+  function grab() {
+    gesture.holdReady = false;
+    gesture.dragArm = false;
+    gesture.tapDrag = true;
+    gesture.drag = true;
+    pressGestureButton(0, modifiers());
+    grabHaptic();
+  }
+
+  function finishDragLock() {
+    if (!dragLockTimer) return false;
+    clearTimeout(dragLockTimer);
+    dragLockTimer = 0;
+    pointer('up', 0, modifiers());
+    return true;
+  }
+
+  function dropDrag() {
+    const { viewport } = zoom;
+    const { last, tapDrag, moved } = gesture;
+    const nearEdge = viewport && (
+      last.x - viewport.left < DRAG_LOCK_EDGE || viewport.right - last.x < DRAG_LOCK_EDGE ||
+      last.y - viewport.top < DRAG_LOCK_EDGE || viewport.bottom - last.y < DRAG_LOCK_EDGE
+    );
+    if (tapDrag && moved && nearEdge) dragLockTimer = setTimeout(finishDragLock, DRAG_LOCK_MS);
+    else endDrag();
   }
 
   stage.addEventListener(
@@ -545,6 +599,13 @@ export function installTouchInput({
       const count = touches.length;
       if (!count) return;
       const p = center(touches);
+      const resumed = Boolean(dragLockTimer) && count === 1;
+      if (resumed) {
+        clearTimeout(dragLockTimer);
+        dragLockTimer = 0;
+      } else {
+        finishDragLock();
+      }
       const direct = mode() === 'direct' && !state.buttons;
       const now = performance.now();
       const zoomArm = Boolean(
@@ -561,7 +622,19 @@ export function installTouchInput({
         flushPendingTap();
       }
       if (document.activeElement !== softKeyboard) stage.focus({ preventScroll: true });
+      const dragArm = Boolean(
+        !direct &&
+        count === 1 &&
+        !state.buttons &&
+        lastTap &&
+        now - lastTap.at <= TAP_DRAG_WINDOW_MS &&
+        Math.hypot(p.x - lastTap.x, p.y - lastTap.y) <= TAP_DRAG_RADIUS &&
+        getSetting('tapDrag') === 'on',
+      );
+      lastTap = null;
       gesture = {
+        dragArm,
+        tapDrag: false,
         count,
         last: p,
         start: p,
@@ -581,6 +654,10 @@ export function installTouchInput({
         lastSpeed: 0,
         velTs: now,
       };
+      if (resumed) {
+        gesture.drag = gesture.tapDrag = gesture.moved = true;
+        return;
+      }
       if (count >= 3) {
         gesture.kind = 'pan';
       } else if (count === 2) {
@@ -605,12 +682,13 @@ export function installTouchInput({
         }
         holdTimer = setTimeout(() => {
           if (gesture.moved || state.buttons) return;
+          if (gesture.dragArm) return grab();
           gesture.holdReady = true;
           gesture.zoomArm = false;
           clearPendingTap();
           renderCursor();
-          try { navigator.vibrate?.(4); } catch {}
-        }, direct ? 380 : 480);
+          grabHaptic();
+        }, direct ? 380 : dragArm ? TAP_DRAG_HOLD_MS : 480);
       }
     },
     { passive: false },
@@ -654,10 +732,12 @@ export function installTouchInput({
           trackVelocity(g, dx, dy);
         }
       } else {
-        if (!g.moved && travel < (g.count === 1 ? 5 : 3)) return;
+        if (!g.moved && travel < (g.dragArm ? TAP_DRAG_SLOP : g.count === 1 ? 5 : 3)) return;
         if (!g.moved) clearTimeout(holdTimer);
         if (g.count === 1 && !g.swiped) g.swiped = Math.hypot(p.x - g.start.x, p.y - g.start.y) >= PAIR_TAP_RADIUS;
-        if (g.holdReady) {
+        if (g.dragArm) {
+          grab();
+        } else if (g.holdReady) {
           g.holdReady = false;
           g.drag = true;
           pressGestureButton(0, modifiers());
@@ -716,7 +796,7 @@ export function installTouchInput({
       stopEdgeAutoPan();
       clearTimeout(holdTimer);
       if (event.targetTouches.length) return;
-      if (gesture.drag) endDrag();
+      if (gesture.drag) dropDrag();
       else if (gesture.kind === 'oneHandZoom') {
         zoom.settle?.();
       } else if (gesture.kind === 'pinch' || gesture.kind === 'pan') {
@@ -745,6 +825,7 @@ export function installTouchInput({
           }
         } else {
           clickGesture(0);
+          lastTap = { at: performance.now(), x: gesture.start.x, y: gesture.start.y };
         }
         if (zoom.isOutOfBounds?.()) zoom.settle?.();
       } else if (gesture.kind === 'scroll' && gesture.moved) {
@@ -775,6 +856,8 @@ export function installTouchInput({
     clearPendingTap();
     stopPanInertia();
     zoom.settle?.();
+    finishDragLock();
+    lastTap = null;
     endDrag();
     gesture = null;
     renderCursor();
@@ -807,6 +890,7 @@ export function installTouchInput({
     updateHudAvoidance,
     clearHudAvoidance: () => statsHud?.classList.remove('cursor-near'),
     moveMouse,
+    revealCursor,
     flushPendingTap,
     cancelGesture() {
       clearPendingTap();
@@ -816,10 +900,13 @@ export function installTouchInput({
       zoom.stopSettle?.();
       stopEdgeAutoPan();
       clearTimeout(holdTimer);
+      clearTimeout(dragLockTimer);
+      dragLockTimer = 0;
+      lastTap = null;
       gesture = null;
       renderCursor();
     },
-    isTouchGestureActive: () => Boolean(gesture),
+    isTouchGestureActive: () => Boolean(gesture || dragLockTimer),
     ...softKb,
   };
 }

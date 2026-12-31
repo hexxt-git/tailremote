@@ -1,0 +1,149 @@
+#viewer {
+  inset: 0 var(--kb-right, 0px) var(--kb-bottom, 0px) var(--kb-left, 0px);
+}
+/* The connection screen covers everything; the keyboard returns with the picture. */
+body:has(#connection:not([hidden])) #viewer {
+  inset: 0;
+}
+body:has(#connection:not([hidden])) #splitKeyboard {
+  visibility: hidden;
+}
+body.kb-narrow :is(#mouseDock, #dockSpaces) {
+  zoom: calc(0.78 * var(--dock-zoom, 1));
+}
+
+#splitKeyboard {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  background: var(--bg);
+  color: var(--ink);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+#splitKeyboard[data-side='left'] {
+  right: auto;
+  left: 0;
+}
+.kbKeys {
+  position: absolute;
+}
+.kbKey {
+  position: absolute;
+  display: grid;
+  place-content: center;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: var(--key, transparent);
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 450;
+  line-height: 1;
+  /* The board finds the key itself, so gaps between keys count too. */
+  pointer-events: none;
+  touch-action: none;
+  transition: none;
+}
+.kbKey svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.kbKey.keySmall,
+.kbKey.keyFn {
+  font-size: 12px;
+  font-weight: 550;
+}
+.kbKey span {
+  font-size: 14px;
+}
+.kbKey span:first-child {
+  margin-bottom: 3px;
+  font-size: 11px;
+  color: var(--faint);
+}
+.kbKeys:is(.shifted, .caps) .keyChar {
+  text-transform: uppercase;
+}
+.kbKeys.shifted.caps .keyChar {
+  text-transform: none;
+}
+.kbKeys.shifted .kbKey span:first-child {
+  color: var(--ink);
+}
+.kbKeys.shifted .kbKey span:last-child {
+  color: var(--faint);
+}
+
+[data-look='soft'] .kbKey {
+  --key: #3f3f46;
+  border-radius: 12px;
+}
+[data-look='soft'] .keyMod {
+  --key: var(--raised);
+}
+[data-look='flat'] .kbKey {
+  --key: var(--raised);
+}
+[data-look='flat'] :is(.keyMod, .keyFn) {
+  --key: var(--surface);
+}
+[data-look='open'] .keyMod {
+  --key: var(--surface);
+}
+:is([data-look='soft'], [data-look='open']) .keyFn {
+  --key: transparent;
+  color: var(--faint);
+}
+
+#splitKeyboard .kbKey.down {
+  background: #71717a;
+  color: #fff;
+}
+#splitKeyboard .kbKey.on {
+  background: var(--accent);
+  color: #fff;
+}
+#splitKeyboard .kbKey.locked {
+  box-shadow: inset 0 0 0 2px #fff;
+}
+#splitKeyboard .kbKey:is(.down, .on) span {
+  color: #fff;
+}
+
+.kbDivider {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  left: -22px;
+  width: 24px;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+}
+[data-side='left'] .kbDivider {
+  left: auto;
+  right: -22px;
+}
+[data-side='bottom'] .kbDivider {
+  display: none;
+}
+.kbDivider::after {
+  content: '';
+  width: 4px;
+  height: 44px;
+  border-radius: 2px;
+  background: #71717a;
+}
+.kbDivider.held::after {
+  background: var(--accent);
+}

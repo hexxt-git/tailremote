@@ -3,6 +3,7 @@ import { api } from './api.js';
 import { displayModeControls, getDisplayModeVersion, resolveOfferMaxSize, windowsDisplayModes } from './display-mode.js';
 import { localizeError, onLanguageChange, t } from './i18n.js';
 import { el, formatNetworkPath, glyph, renderStreamPanel, segmentedField, switchField } from './panel-stream.js';
+import { renderSettingsPanel } from './settings-panel.js';
 
 export { formatNetworkPath };
 
@@ -57,6 +58,13 @@ export function installPanels({
   newVirtualTarget,
   getFit,
   setFit,
+  prefDefaults,
+  canUseHevc,
+  soundOn,
+  setSound,
+  getToolbarPinned,
+  setToolbarPinned,
+  setTouchMode,
 }) {
   installBarDrag(toolbar, clearHideTimer, scheduleHide, restoreStageFocus);
   const content = $('panelContent');
@@ -65,6 +73,7 @@ export function installPanels({
   let disposeModes = () => {};
   let syncDataSaverUi = null;
   let syncOpenDisplayPanel = null;
+  let settingsView = null;
   let creatingVirtualDisplay = false;
 
   let update = null;
@@ -134,7 +143,8 @@ export function installPanels({
   }
 
   function openPanel(title, trigger, kind = '') {
-    if (!getPrefs() || !getDisplay()) return false;
+    const modal = kind === 'settings';
+    if (!modal && (!getPrefs() || !getDisplay())) return false;
     if (panel.open && activeTrigger === trigger) {
       closePanel();
       return false;
@@ -146,13 +156,17 @@ export function installPanels({
     disposeModes();
     syncDataSaverUi = null;
     syncOpenDisplayPanel = null;
+    settingsView = null;
     content.replaceChildren();
     if (kind) panel.dataset.kind = kind;
     else delete panel.dataset.kind;
     panel.setAttribute('aria-label', title);
     activeTrigger = trigger || null;
     if (activeTrigger) activeTrigger.setAttribute('aria-expanded', 'true');
-    if (!panel.open) panel.show();
+    if (modal) {
+      if (panel.open) panel.close();
+      panel.showModal();
+    } else if (!panel.open) panel.show();
     clearHideTimer();
     return true;
   }
@@ -163,6 +177,7 @@ export function installPanels({
     disposeModes();
     syncDataSaverUi = null;
     syncOpenDisplayPanel = null;
+    settingsView = null;
     disposeStream?.();
     disposeStream = null;
     const trigger = activeTrigger;
@@ -173,6 +188,11 @@ export function installPanels({
     restoreStageFocus?.(panel);
     if (trigger) restoreStageFocus?.(trigger);
     scheduleHide();
+  });
+  panel.addEventListener('click', (e) => {
+    if (e.target !== panel || !panel.matches(':modal')) return;
+    const box = panel.getBoundingClientRect();
+    if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) closePanel();
   });
   document.addEventListener('pointerdown', (e) => {
     if (!panel.open) return;
@@ -186,6 +206,22 @@ export function installPanels({
       closePanel();
     }
   });
+
+  function setScale(mode) {
+    const prefs = getPrefs();
+    if (!prefs || (prefs.view === mode && zoom.viewMode === mode)) return;
+    prefs.view = mode;
+    save();
+    zoom.setViewMode(mode);
+  }
+
+  function setLiveStats(on) {
+    const prefs = getPrefs();
+    if (!prefs) return;
+    prefs.hud = on;
+    save();
+    refreshHud();
+  }
 
   async function openDisplayPanel(trigger = $('displayButton')) {
     if (!openPanel(t('toolbar.display'), trigger, 'display')) return;
@@ -255,14 +291,16 @@ export function installPanels({
           actions.append(remove);
         }
 
-        const link = el('a', null, 'rowIconBtn');
-        link.href = '/display/' + encodeURIComponent(d.id);
-        link.target = '_blank';
-        link.rel = 'noopener';
-        link.title = t('panel.openNewTab');
-        link.setAttribute('aria-label', t('panel.openNamedNewTab', { name: d.name }));
-        link.append(glyph(NEW_TAB));
-        actions.append(link);
+        if (!window.__trApp) {
+          const link = el('a', null, 'rowIconBtn');
+          link.href = '/display/' + encodeURIComponent(d.id);
+          link.target = '_blank';
+          link.rel = 'noopener';
+          link.title = t('panel.openNewTab');
+          link.setAttribute('aria-label', t('panel.openNamedNewTab', { name: d.name }));
+          link.append(glyph(NEW_TAB));
+          actions.append(link);
+        }
         row.append(main, actions);
         nodes.push(row);
       }
@@ -370,13 +408,7 @@ export function installPanels({
             ['actual', t('panel.actual')],
           ],
           zoom.viewMode,
-          (mode) => {
-            const prefs = getPrefs();
-            if (!prefs || (prefs.view === mode && zoom.viewMode === mode)) return;
-            prefs.view = mode;
-            save();
-            zoom.setViewMode(mode);
-          },
+          setScale,
         );
       }
       if (showModes) {
@@ -515,9 +547,8 @@ export function installPanels({
       getSwapCtrlCmd,
       setSwapCtrlCmd,
       getCurrent,
-      save,
       setDataSaver,
-      refreshHud,
+      setLiveStats,
       subscribeRtcStats,
       getLatestRtcStats,
       closePanel,
@@ -526,7 +557,42 @@ export function installPanels({
     disposeStream = streamPanel.dispose;
   };
 
-  return { closePanel, openDisplayPanel, refreshUpdate, setDataSaver };
+  $('settingsButton').onclick = () => {
+    if (!openPanel(t('settings.title'), $('settingsButton'), 'settings')) return;
+    input.closeSoftKeyboard?.();
+    settingsView = renderSettingsPanel({
+      content,
+      touchViewer,
+      getHost,
+      getDisplay,
+      getPrefs,
+      getCurrent,
+      prefDefaults,
+      closePanel,
+      getSwapCtrlCmd,
+      setSwapCtrlCmd,
+      getScale: () => zoom.viewMode,
+      setScale,
+      getFit,
+      setFit,
+      setDataSaver,
+      setLiveStats,
+      canUseHevc,
+      soundOn,
+      setSound,
+      getToolbarPinned,
+      setToolbarPinned,
+      setTouchMode,
+      openStream() {
+        closePanel();
+        $('qualityButton').onclick();
+      },
+    });
+    panel.scrollTop = 0;
+    panel.focus({ preventScroll: true });
+  };
+
+  return { closePanel, openDisplayPanel, refreshUpdate, setDataSaver, syncSettings: () => settingsView?.sync() };
 }
 
 function viewerName() {
@@ -649,6 +715,7 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
       clearTimeout(timer);
       clearTimeout(expiry);
       controller.abort();
+      $('approvalNote').hidden = true;
     };
     signal.onabort = stop;
     const post = (path, body) => fetch(path, {
@@ -667,6 +734,7 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
       if (response.status !== 202) return finish(response.status);
       const { request, expiresIn } = await response.json();
       if (signal.aborted) return;
+      $('approvalNote').hidden = false;
       expiry = setTimeout(stop, expiresIn * 1000);
       const poll = async () => {
         try {

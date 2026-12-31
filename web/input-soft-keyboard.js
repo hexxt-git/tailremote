@@ -754,6 +754,7 @@ export function installSoftKeyboard({
       softKeyboard.focus({ preventScroll: true });
     },
     closeSoftKeyboard() {
+      resetSoftKeyboardBuffer({ flushComposition: true });
       if (androidProxy) {
         const wasOpen = softKbOpen;
         softKbOpen = false;
