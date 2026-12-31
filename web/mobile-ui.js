@@ -3,6 +3,23 @@ import { t } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 
+const KEY_ICONS = {
+  Escape: '<path d="M2 8V2h6M2 2l10 10M12 2A10 10 0 1 1 2 12"/>',
+  Tab: '<path d="M17 12H3M11 18l6-6-6-6M21 5v14"/>',
+  KeyC: '<rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2"/>',
+  KeyV: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
+  KeyZ: '<path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+  ArrowUp: '<path d="m5 12 7-7 7 7M12 19V5"/>',
+  ArrowDown: '<path d="M12 5v14M19 12l-7 7-7-7"/>',
+  ArrowLeft: '<path d="m12 19-7-7 7-7M19 12H5"/>',
+  ArrowRight: '<path d="M5 12h14M12 5l7 7-7 7"/>',
+  ControlLeft: '<path d="m18 15-6-6-6 6"/>',
+  AltLeft: '<path d="M3 4h6l6 16h6M14 4h7"/>',
+  ShiftLeft: '<path d="M9 19v-6H5l7-8 7 8h-4v6z"/>',
+  MetaLeft: '<path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"/>',
+  hide: '<rect x="2" y="3" width="20" height="12" rx="2"/><path d="M6 7h.01M10 7h.01M14 7h.01M18 7h.01M8 11h8M9 19l3 3 3-3"/>',
+};
+
 function el(tag, text, css) {
   const n = document.createElement(tag);
   if (text) n.textContent = text;
@@ -416,8 +433,8 @@ export function installMobileUI({
         }, KB_DISMISS_DEBOUNCE_MS);
       }
     }
-    const barHeight = keyBar.offsetHeight || 82;
-    const rowHeight = keyBar.firstElementChild?.offsetHeight || 32;
+    const barHeight = keyBar.offsetHeight || 98;
+    const rowHeight = keyBar.firstElementChild?.offsetHeight || 40;
     const rowMargin = rowHeight + 4;
     const inset = keyBar.hidden ? 0 : kbOffset + barHeight;
     zoom?.setKeyboardInset?.(inset, input.getAnchorClientY?.(), rowMargin);
@@ -444,96 +461,58 @@ export function installMobileUI({
     const platform = getHost()?.platform;
     const isWin = platform === 'windows';
     const isLinux = platform === 'linux';
-    const mods = isWin
+    const isMac = !isWin && !isLinux;
+    const comboMod = isMac ? 'MetaLeft' : 'ControlLeft';
+    const mods = isMac
       ? [
+          ['ControlLeft', 'Control'],
+          ['AltLeft', 'Option'],
+          ['ShiftLeft', 'Shift'],
+          ['MetaLeft', 'Command'],
+        ]
+      : [
           ['ControlLeft', 'Ctrl'],
-          ['MetaLeft', 'Win'],
+          ['MetaLeft', isWin ? 'Win' : 'Super'],
           ['AltLeft', 'Alt'],
           ['ShiftLeft', 'Shift'],
-        ]
-      : isLinux
-        ? [
-            ['ControlLeft', 'Ctrl'],
-            ['MetaLeft', 'Super'],
-            ['AltLeft', 'Alt'],
-            ['ShiftLeft', 'Shift'],
-          ]
-        : [
-            ['ControlLeft', '⌃'],
-            ['AltLeft', '⌥'],
-            ['MetaLeft', '⌘'],
-            ['ShiftLeft', '⇧'],
-          ];
-    const quickCombos =
-      isWin || isLinux
-        ? [
-            ['ControlLeft', 'KeyC', '^C'],
-            ['ControlLeft', 'KeyV', '^V'],
-          ]
-        : [
-            ['MetaLeft', 'KeyC', '⌘C'],
-            ['MetaLeft', 'KeyV', '⌘V'],
-          ];
+        ];
 
-    const preventBlur = (btn) => {
-      btn.addEventListener('pointerdown', (e) => e.preventDefault());
-      btn.addEventListener('mousedown', (e) => e.preventDefault());
-    };
-
-    const addTap = (row, code, label) => {
-      const b = el('button', label);
+    const addKey = (key, label, onclick, { css, text } = {}) => {
+      const b = el('button', text, css);
       b.type = 'button';
-      preventBlur(b);
-      b.onclick = () => input.keyTap(code);
-      row.append(b);
+      b.dataset.key = key;
+      b.setAttribute('aria-label', label);
+      if (!text) b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${KEY_ICONS[key]}</svg>`;
+      b.addEventListener('pointerdown', (e) => e.preventDefault());
+      b.addEventListener('mousedown', (e) => e.preventDefault());
+      b.onclick = onclick;
+      keyBar.append(b);
+      return b;
     };
+    const addTap = (code, label, css) => addKey(code, label, () => input.keyTap(code), { css });
+    const addCombo = (code, label, css) => addKey(code, label, () => input.keyCombo(comboMod, code), { css });
 
-    const addMod = (row, code, label) => {
-      const b = el('button', label);
-      b.type = 'button';
-      b.setAttribute('aria-pressed', String(input.hasModifier(code)));
-      preventBlur(b);
-      b.onclick = () => input.toggleModifier(code);
-      modButtons.set(code, b);
-      row.append(b);
-    };
-
-    const topRow = el('div', null, 'keyBarRow');
-    addTap(topRow, 'Escape', 'Esc');
-    addTap(topRow, 'Tab', 'Tab');
-    const arrowGroup = el('div', null, 'keyBarArrows');
-    for (const [code, label] of [
-      ['ArrowUp', '▲'],
-      ['ArrowDown', '▼'],
-      ['ArrowLeft', '◀'],
-      ['ArrowRight', '▶'],
-    ]) {
-      addTap(arrowGroup, code, label);
-    }
-    topRow.append(arrowGroup);
-    addTap(topRow, 'Delete', 'Del');
-
-    const botRow = el('div', null, 'keyBarRow');
-    for (const [code, label] of mods) addMod(botRow, code, label);
-    for (const [modCode, keyCode, label] of quickCombos) {
-      const b = el('button', label);
-      b.type = 'button';
-      preventBlur(b);
-      b.onclick = () => input.keyCombo(modCode, keyCode);
-      botRow.append(b);
-    }
-
-    const hideBtn = el('button', '⌄', 'keyBarHide');
-    hideBtn.type = 'button';
-    hideBtn.setAttribute('aria-label', t('keys.hide'));
-    preventBlur(hideBtn);
-    hideBtn.onclick = () => {
+    addTap('Escape', 'Escape');
+    addTap('Tab', 'Tab');
+    addCombo('KeyC', 'Copy');
+    addCombo('KeyV', 'Paste');
+    addCombo('KeyZ', 'Undo', 'keyBarSplit');
+    addTap('ArrowUp', 'Up');
+    const hideBtn = addKey('hide', t('keys.hide'), () => {
       resetKeyboardUi({ closeInput: true });
       if (input.isAndroidProxy?.()) hideBtn.blur?.();
       else restoreStageFocus?.(hideBtn);
-    };
-    botRow.append(hideBtn);
-    keyBar.append(topRow, botRow);
+    }, { css: 'keyBarHide' });
+
+    for (const [code, label] of mods) {
+      const text = isMac || code === 'ShiftLeft' ? null : label;
+      const b = addKey(code, label, () => input.toggleModifier(code), { css: 'keyBarMod', text });
+      b.setAttribute('aria-pressed', String(input.hasModifier(code)));
+      modButtons.set(code, b);
+    }
+    addTap('ArrowLeft', 'Left', 'keyBarSplit');
+    addTap('ArrowDown', 'Down');
+    addTap('ArrowRight', 'Right');
   }
 
   function onSoftKeyboardOpened() {

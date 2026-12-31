@@ -409,7 +409,7 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
             cdp.evaluate("window.__androidFrames.length = 0", android_sid)
             cdp.call("Input.insertText", {"text": "teh"}, session_id=android_sid)
             cdp.call("Input.imeSetComposition", {"text": "the", "selectionStart": 3, "selectionEnd": 3}, session_id=android_sid)
-            cdp.evaluate("window.__androidFrames.length = 0; [...document.querySelectorAll('#keyBar button')].find(b => b.textContent === '◀').click()", android_sid)
+            cdp.evaluate("window.__androidFrames.length = 0; [...document.querySelectorAll('#keyBar button')].find(b => b.dataset.key === 'ArrowLeft').click()", android_sid)
             cdp.call("Input.imeSetComposition", {"text": "", "selectionStart": 0, "selectionEnd": 0}, session_id=android_sid)
             cdp.call("Input.insertText", {"text": "x"}, session_id=android_sid)
             left_frames = cdp.evaluate("window.__androidFrames.slice()", android_sid)
@@ -422,7 +422,7 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
                 raise RuntimeError(f"Active composition + ArrowLeft leaked stale diff: expected={expected_left!r} actual={left_frames!r}")
             cdp.call("Input.insertText", {"text": "teh"}, session_id=android_sid)
             cdp.call("Input.imeSetComposition", {"text": "the", "selectionStart": 3, "selectionEnd": 3}, session_id=android_sid)
-            cdp.evaluate("window.__androidFrames.length = 0; [...document.querySelectorAll('#keyBar button')].find(b => b.textContent === 'Ctrl').click()", android_sid)
+            cdp.evaluate("window.__androidFrames.length = 0; [...document.querySelectorAll('#keyBar button')].find(b => b.dataset.key === 'ControlLeft').click()", android_sid)
             cdp.call("Input.imeSetComposition", {"text": "", "selectionStart": 0, "selectionEnd": 0}, session_id=android_sid)
             cdp.call("Input.insertText", {"text": "a"}, session_id=android_sid)
             ctrl_frames = cdp.evaluate("window.__androidFrames.slice()", android_sid)
@@ -437,7 +437,7 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
                 raise RuntimeError(f"Active composition + Ctrl failed to flush pending text cleanly before Ctrl+A: expected={expected_ctrl!r} actual={ctrl_frames!r}")
             # Composing single-char shortcuts with latched Meta, Ctrl+Alt, and digits
             cdp.evaluate(
-                "window.__androidFrames.length = 0; window.__androidClipboardPosts.length = 0; window.__androidClipboardText = 'clip-paste'; [...document.querySelectorAll('#keyBar button')].find(b => ['Win', 'Super', '⌘'].includes(b.textContent)).click()",
+                "window.__androidFrames.length = 0; window.__androidClipboardPosts.length = 0; window.__androidClipboardText = 'clip-paste'; [...document.querySelectorAll('#keyBar button')].find(b => b.dataset.key === 'MetaLeft').click()",
                 android_sid,
             )
             cdp.call("Input.imeSetComposition", {"text": "v", "selectionStart": 1, "selectionEnd": 1}, session_id=android_sid)
@@ -457,14 +457,14 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
             meta_paste_frames = cdp.evaluate("window.__androidFrames.slice()", android_sid)
             meta_paste_posts = cdp.evaluate("window.__androidClipboardPosts.slice()", android_sid)
             meta_paste_pressed = cdp.evaluate(
-                "[...document.querySelectorAll('#keyBar button')].find(b => ['Win', 'Super', '⌘'].includes(b.textContent))?.getAttribute('aria-pressed')",
+                "[...document.querySelectorAll('#keyBar button')].find(b => b.dataset.key === 'MetaLeft')?.getAttribute('aria-pressed')",
                 android_sid,
             )
             expected_meta_paste = meta_shortcut("KeyV")
             if meta_paste_frames != expected_meta_paste or meta_paste_posts != [{"text": "clip-paste"}] or meta_paste_pressed != "false":
                 raise RuntimeError(f"Meta + composing v failed: pressed={meta_paste_pressed!r} posts={meta_paste_posts!r} expected={expected_meta_paste!r} actual={meta_paste_frames!r}")
             cdp.evaluate(
-                "window.__androidFrames.length = 0; [...document.querySelectorAll('#keyBar button')].find(b => ['Win', 'Super', '⌘'].includes(b.textContent)).click()",
+                "window.__androidFrames.length = 0; [...document.querySelectorAll('#keyBar button')].find(b => b.dataset.key === 'MetaLeft').click()",
                 android_sid,
             )
             cdp.call("Input.imeSetComposition", {"text": "c", "selectionStart": 1, "selectionEnd": 1}, session_id=android_sid)
@@ -481,14 +481,14 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
             )
             meta_comp_frames = cdp.evaluate("window.__androidFrames.slice()", android_sid)
             meta_pressed = cdp.evaluate(
-                "[...document.querySelectorAll('#keyBar button')].find(b => ['Win', 'Super', '⌘'].includes(b.textContent))?.getAttribute('aria-pressed')",
+                "[...document.querySelectorAll('#keyBar button')].find(b => b.dataset.key === 'MetaLeft')?.getAttribute('aria-pressed')",
                 android_sid,
             )
             expected_meta_comp = meta_shortcut("KeyC")
             if meta_comp_frames != expected_meta_comp or meta_pressed != "false":
                 raise RuntimeError(f"Meta + composing c failed: pressed={meta_pressed!r} expected={expected_meta_comp!r} actual={meta_comp_frames!r}")
             cdp.evaluate(
-                "window.__androidFrames.length = 0; window.__androidClipboardPosts.length = 0; window.__androidClipboardText = 'clip-after-copy'; [...document.querySelectorAll('#keyBar button')].find(b => ['Win', 'Super', '⌘'].includes(b.textContent)).click()",
+                "window.__androidFrames.length = 0; window.__androidClipboardPosts.length = 0; window.__androidClipboardText = 'clip-after-copy'; [...document.querySelectorAll('#keyBar button')].find(b => b.dataset.key === 'MetaLeft').click()",
                 android_sid,
             )
             cdp.call("Input.imeSetComposition", {"text": "v", "selectionStart": 1, "selectionEnd": 1}, session_id=android_sid)
@@ -509,7 +509,7 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
             if post_copy_posts:
                 raise RuntimeError(f"Meta + composing c did not claim remote clipboard ownership: posts={post_copy_posts!r}")
             cdp.evaluate(
-                "window.__androidFrames.length = 0; [...document.querySelectorAll('#keyBar button')].find(b => ['Win', 'Super', '⌘'].includes(b.textContent)).click()",
+                "window.__androidFrames.length = 0; [...document.querySelectorAll('#keyBar button')].find(b => b.dataset.key === 'MetaLeft').click()",
                 android_sid,
             )
             cdp.call("Input.imeSetComposition", {"text": "ㅎ", "selectionStart": 1, "selectionEnd": 1}, session_id=android_sid)
@@ -519,7 +519,7 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
             cdp.call("Input.insertText", {"text": "한"}, session_id=android_sid)
             non_ascii_frames = cdp.evaluate("window.__androidFrames.slice()", android_sid)
             non_ascii_pressed = cdp.evaluate(
-                "[...document.querySelectorAll('#keyBar button')].find(b => ['Win', 'Super', '⌘'].includes(b.textContent))?.getAttribute('aria-pressed')",
+                "[...document.querySelectorAll('#keyBar button')].find(b => b.dataset.key === 'MetaLeft')?.getAttribute('aria-pressed')",
                 android_sid,
             )
             expected_non_ascii = [
@@ -530,7 +530,7 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
             if non_ascii_frames != expected_non_ascii or non_ascii_pressed != "false":
                 raise RuntimeError(f"Meta + composing non-ASCII commit failed: pressed={non_ascii_pressed!r} expected={expected_non_ascii!r} actual={non_ascii_frames!r}")
             cdp.evaluate(
-                "window.__androidFrames.length = 0; [...document.querySelectorAll('#keyBar button')].find(b => b.textContent === 'Ctrl').click(); [...document.querySelectorAll('#keyBar button')].find(b => b.textContent === 'Alt').click()",
+                "window.__androidFrames.length = 0; [...document.querySelectorAll('#keyBar button')].find(b => b.dataset.key === 'ControlLeft').click(); [...document.querySelectorAll('#keyBar button')].find(b => b.dataset.key === 'AltLeft').click()",
                 android_sid,
             )
             cdp.call("Input.imeSetComposition", {"text": "t", "selectionStart": 1, "selectionEnd": 1}, session_id=android_sid)
@@ -556,7 +556,7 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
             if ctrl_alt_frames != expected_ctrl_alt:
                 raise RuntimeError(f"Ctrl+Alt + composing t failed: expected={expected_ctrl_alt!r} actual={ctrl_alt_frames!r}")
             cdp.evaluate(
-                "window.__androidFrames.length = 0; [...document.querySelectorAll('#keyBar button')].find(b => b.textContent === 'Ctrl').click()",
+                "window.__androidFrames.length = 0; [...document.querySelectorAll('#keyBar button')].find(b => b.dataset.key === 'ControlLeft').click()",
                 android_sid,
             )
             cdp.call("Input.imeSetComposition", {"text": "1", "selectionStart": 1, "selectionEnd": 1}, session_id=android_sid)
@@ -582,7 +582,7 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
             cdp.evaluate("window.__androidFrames.length = 0", android_sid)
             cdp.call("Input.imeSetComposition", {"text": "pre", "selectionStart": 3, "selectionEnd": 3}, session_id=android_sid)
             cdp.evaluate(
-                "[...document.querySelectorAll('#keyBar button')].find(b => ['Win', 'Super', '⌘'].includes(b.textContent)).click()",
+                "[...document.querySelectorAll('#keyBar button')].find(b => b.dataset.key === 'MetaLeft').click()",
                 android_sid,
             )
             cdp.call("Input.imeSetComposition", {"text": "", "selectionStart": 0, "selectionEnd": 0}, session_id=android_sid)
@@ -602,7 +602,7 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
             if pre_meta_frames != expected_pre_meta:
                 raise RuntimeError(f"Composing prefix + Meta + composing c failed: expected={expected_pre_meta!r} actual={pre_meta_frames!r}")
             cdp.evaluate(
-                "window.__androidFrames.length = 0; [...document.querySelectorAll('#keyBar button')].find(b => b.textContent === 'Shift').click()",
+                "window.__androidFrames.length = 0; [...document.querySelectorAll('#keyBar button')].find(b => b.dataset.key === 'ShiftLeft').click()",
                 android_sid,
             )
             cdp.call("Input.imeSetComposition", {"text": "C", "selectionStart": 1, "selectionEnd": 1}, session_id=android_sid)
@@ -692,8 +692,8 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
             bfs_res = cdp.evaluate(
                 """(async () => {
                   const field = document.getElementById('softKeyboard');
-                  const keyBtn = (label) => [...document.querySelectorAll('#keyBar button')].find(b => b.textContent === label);
-                  const shiftBtn = keyBtn('Shift');
+                  const keyBtn = (key) => [...document.querySelectorAll('#keyBar button')].find(b => b.dataset.key === key);
+                  const shiftBtn = keyBtn('ShiftLeft');
                   const settle = () => new Promise(resolve => setTimeout(resolve, 15));
                   const failures = [];
                   const check = (name, expected, button) => {
@@ -724,7 +724,7 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
                     {op: 5, mods: 1, code: 'ShiftLeft'},
                     {op: 6, mods: 0, code: 'ShiftLeft'},
                   ], shiftBtn);
-                  const ctrlBtn = keyBtn('Ctrl');
+                  const ctrlBtn = keyBtn('ControlLeft');
                   ctrlBtn.click();
                   preedit('ab');
                   field.dispatchEvent(new CompositionEvent('compositionend', {data: 'ab', bubbles: true}));
@@ -756,7 +756,7 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
                   field.focus();
                   for (const finish of [shiftBtn, dock]) {
                     if (finish === dock) dock.click();
-                    const shift = keyBtn('Shift');
+                    const shift = keyBtn('ShiftLeft');
                     shift.click();
                     preedit('a');
                     field.dispatchEvent(new CompositionEvent('compositionend', {data: 'a', bubbles: true}));

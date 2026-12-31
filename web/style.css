@@ -1984,64 +1984,58 @@ body:not(.touch-mode) .touch-only {
   left: 0;
   right: 0;
   bottom: var(--kb-offset, 0px);
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) 6px repeat(3, minmax(0, 1fr));
   gap: 5px;
-  padding: 6px max(8px, env(safe-area-inset-right)) 6px max(8px, env(safe-area-inset-left));
-  background: rgba(20, 20, 24, 0.88);
+  padding: 6px max(6px, env(safe-area-inset-right)) 6px max(6px, env(safe-area-inset-left));
+  background: rgba(20, 20, 24, 0.92);
   -webkit-backdrop-filter: blur(12px) saturate(140%);
   backdrop-filter: blur(12px) saturate(140%);
-  border-top: 1px solid rgba(255, 255, 255, 0.14);
-}
-.keyBarRow {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  width: 100%;
-}
-.keyBarHide {
-  flex: none !important;
-  width: 40px;
 }
 #keyBar button {
-  flex: 1 1 0;
+  display: grid;
+  place-items: center;
   min-width: 0;
-  height: 32px;
-  padding: 0 4px;
-  border-radius: 7px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.09);
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: #2c2c33;
   color: #f4f4f5;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 560;
   white-space: nowrap;
 }
-#keyBar button[aria-pressed='true'] {
-  background: rgba(59, 130, 246, 0.42);
-  border-color: rgba(96, 165, 250, 0.65);
-  color: #dbeafe;
+#keyBar svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
-#keyBar .keyBarArrows {
-  flex: 4 1 0;
-  min-width: 0;
-  display: flex;
-  border-radius: 7px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.05);
-  overflow: hidden;
+#keyBar .keyBarSplit {
+  grid-column: 6;
 }
-#keyBar .keyBarArrows button {
-  border: 0;
-  border-radius: 0;
+#keyBar .keyBarMod {
+  background: #3a3a44;
+}
+#keyBar .keyBarHide {
   background: transparent;
-  font-size: 10.5px;
-  color: rgba(244, 244, 245, 0.86);
+  color: #a1a1aa;
 }
-#keyBar .keyBarArrows button + button {
-  border-left: 1px solid rgba(255, 255, 255, 0.1);
+#keyBar button:active {
+  background: #565662;
 }
-#keyBar .keyBarArrows button:active {
-  background: rgba(255, 255, 255, 0.16);
+#keyBar button[aria-pressed='true'] {
+  background: #3b82f6;
+  color: #fff;
+}
+@media (max-height: 360px) {
+  #keyBar button {
+    height: 32px;
+  }
 }
 body.touch-mode #full,
 body.touch-mode #toolbar .divider {
