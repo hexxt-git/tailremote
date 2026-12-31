@@ -354,6 +354,25 @@
   flex-wrap: nowrap;
 }
 
+#panel .setEntry {
+  flex-wrap: nowrap;
+  gap: 14px;
+  min-height: 64px;
+}
+.setEntry .setHint {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#panel .setEntry > .glyph:first-child {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  color: var(--accent);
+}
+.setSection h3[hidden] {
+  display: none;
+}
 .setRow > .glyph {
   width: 18px;
   height: 18px;

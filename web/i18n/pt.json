@@ -193,6 +193,7 @@
   "update.failed": "Falha ao atualizar o host.",
   "settings.title": "Ajustes",
   "settings.close": "Fechar",
+  "settings.section.general": "Geral",
   "settings.section.keyboard": "Teclado",
   "settings.section.pointer": "Ponteiro",
   "settings.section.display": "Tela",

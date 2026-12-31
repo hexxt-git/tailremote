@@ -193,6 +193,7 @@
   "update.failed": "主机更新失败。",
   "settings.title": "设置",
   "settings.close": "关闭",
+  "settings.section.general": "通用",
   "settings.section.keyboard": "键盘",
   "settings.section.pointer": "指针",
   "settings.section.display": "显示器",

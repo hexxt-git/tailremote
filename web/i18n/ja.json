@@ -193,6 +193,7 @@
   "update.failed": "ホストの更新に失敗しました。",
   "settings.title": "設定",
   "settings.close": "閉じる",
+  "settings.section.general": "一般",
   "settings.section.keyboard": "キーボード",
   "settings.section.pointer": "ポインタ",
   "settings.section.display": "ディスプレイ",

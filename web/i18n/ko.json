@@ -193,6 +193,7 @@
   "update.failed": "호스트 업데이트에 실패했습니다.",
   "settings.title": "설정",
   "settings.close": "닫기",
+  "settings.section.general": "일반",
   "settings.section.keyboard": "키보드",
   "settings.section.pointer": "포인터",
   "settings.section.display": "디스플레이",

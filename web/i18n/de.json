@@ -193,6 +193,7 @@
   "update.failed": "Host-Update fehlgeschlagen.",
   "settings.title": "Einstellungen",
   "settings.close": "Schließen",
+  "settings.section.general": "Allgemein",
   "settings.section.keyboard": "Tastatur",
   "settings.section.pointer": "Zeiger",
   "settings.section.display": "Bildschirm",

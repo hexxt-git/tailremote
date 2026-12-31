@@ -193,6 +193,7 @@
   "update.failed": "Échec de la mise à jour de l’hôte.",
   "settings.title": "Réglages",
   "settings.close": "Fermer",
+  "settings.section.general": "Général",
   "settings.section.keyboard": "Clavier",
   "settings.section.pointer": "Pointeur",
   "settings.section.display": "Écran",

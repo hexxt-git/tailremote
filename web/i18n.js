@@ -212,6 +212,7 @@ const EN_DICT = {
   "update.failed": "Host update failed.",
   "settings.title": "Settings",
   "settings.close": "Close",
+  "settings.section.general": "General",
   "settings.section.keyboard": "Keyboard",
   "settings.section.pointer": "Pointer",
   "settings.section.display": "Display",

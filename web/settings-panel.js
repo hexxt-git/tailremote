@@ -11,6 +11,16 @@ import { previewKeyboard } from './split-keyboard.js';
 const CLOSE = 'm4.25 4.25 7.5 7.5m0-7.5-7.5 7.5';
 const BACK = 'm9.750 4.250-3.750 3.750 3.750 3.750';
 const NEXT = 'm6.250 4.250 3.750 3.750-3.750 3.750';
+
+/** The screens of the settings, each with the sections it shows. */
+const PAGES = [
+  ['keyboard', ['keyboard'], 'M3 4.250h10A1.250 1.250 0 0 1 14.250 5.500v5A1.250 1.250 0 0 1 13 11.750H3A1.250 1.250 0 0 1 1.750 10.500v-5A1.250 1.250 0 0 1 3 4.250ZM4.500 7h.010M7 7h.010M9.500 7h.010M11.750 7h.010M5.500 9.500h5'],
+  ['pointer', ['pointer'], 'm3.500 2.500 3.600 10.500 1.800-4.400L13.250 6.750z'],
+  ['controls', ['controls'], 'M5.250 4.250h5.500a3.750 3.750 0 0 1 0 7.500h-5.500a3.750 3.750 0 0 1 0-7.500ZM5.250 6.500v3M3.750 8h3M10.750 8h.010'],
+  ['display', ['display', 'picture'], 'M3.250 2.500h9.500a1.500 1.500 0 0 1 1.500 1.500v5.500a1.500 1.500 0 0 1-1.500 1.500h-9.500a1.500 1.500 0 0 1-1.500-1.500V4a1.500 1.500 0 0 1 1.500-1.500ZM5.500 13.750h5M8 11v2.750'],
+  ['sound', ['sound'], 'M8 3.250 4.750 6H2.500v4h2.250L8 12.750V3.250ZM10.750 5.750a3.200 3.200 0 0 1 0 4.500M12.750 4a5.700 5.700 0 0 1 0 8'],
+  ['general', ['look', 'files'], 'M2.500 4.500h7m2.500 0h1.500M2.500 11.500H4m2.500 0h7M12 4.500a1.250 1.250 0 1 1-2.500 0 1.250 1.250 0 0 1 2.500 0ZM6.500 11.500a1.250 1.250 0 1 1-2.500 0 1.250 1.250 0 0 1 2.500 0Z'],
+];
 const LAYOUT_PREVIEW = { width: 440, height: 248 };
 const KEYBOARD_PREVIEW = { width: 330, height: 220 };
 
@@ -412,11 +422,17 @@ export function renderSettingsPanel(ctx) {
   const rows = [];
   const views = [];
   const sections = [];
+  const entries = [];
   let undo = null;
 
   const sync = () => {
     for (const view of views) view.sync();
     for (const section of sections) section.hidden = !section.querySelector('.setRow:not([hidden])');
+    for (const { node, about, parts } of entries) {
+      const labels = parts.flatMap((part) => Array.from(part.querySelectorAll('.setRow:not([hidden]) > .setText > .setLabel'), (label) => label.textContent));
+      node.hidden = !labels.length;
+      about.textContent = labels.slice(0, 3).join(', ');
+    }
     reset.textContent = t(undo ? 'settings.undoReset' : 'settings.reset');
     reset.disabled = !undo && !rows.some(isChanged);
     status.textContent = undo ? t('settings.resetDone') : '';
@@ -439,54 +455,70 @@ export function renderSettingsPanel(ctx) {
 
   const body = el('div', null, 'setBody');
   const scroller = ctx.content.closest('dialog');
-  let page = null;
+  const open = [];
   function openPage(name, build) {
-    page = el('div', null, 'setBody');
-    page.returnTo = { top: scroller?.scrollTop ?? 0, focus: document.activeElement };
+    const below = open.at(-1)?.page ?? body;
+    const page = el('div', null, 'setBody');
+    open.push({ page, below, name: title.textContent, top: scroller?.scrollTop ?? 0, focus: document.activeElement });
     page.append(...build());
-    body.hidden = true;
-    body.after(page);
+    below.hidden = true;
+    below.after(page);
     title.textContent = name;
     backButton.hidden = false;
     if (scroller) scroller.scrollTop = 0;
-    page.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'center' });
+    if (open.length > 1) page.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'center' });
     backButton.focus({ preventScroll: true });
   }
   function back() {
-    if (!page) return false;
-    const { top, focus } = page.returnTo;
-    page.remove();
-    page = null;
-    body.hidden = false;
-    title.textContent = t('settings.title');
-    backButton.hidden = true;
-    if (scroller) scroller.scrollTop = top;
-    focus?.focus?.({ preventScroll: true });
+    const last = open.pop();
+    if (!last) return false;
+    last.page.remove();
+    last.below.hidden = false;
+    title.textContent = last.name;
+    backButton.hidden = !open.length;
+    if (scroller) scroller.scrollTop = last.top;
+    last.focus?.focus?.({ preventScroll: true });
     return true;
   }
   backButton.onclick = back;
 
-  for (const [name, list] of describeSections(ctx)) {
-    const section = el('section', null, 'setSection');
-    const heading = el('h3', t('settings.section.' + name));
-    heading.id = 'set-section-' + name;
-    section.setAttribute('aria-labelledby', heading.id);
-    const card = el('div', null, 'setCard');
-    for (const row of list) {
-      const view = renderRow(row, commit, openPage);
-      rows.push(row);
-      views.push(view);
-      card.append(view.node);
-    }
-    section.append(heading, card);
-    sections.push(section);
+  const described = new Map(describeSections(ctx));
+  const menu = el('div', null, 'setCard');
+  for (const [id, names, icon] of PAGES) {
+    const parts = names.map((name) => {
+      const section = el('section', null, 'setSection');
+      const heading = el('h3', t('settings.section.' + name));
+      heading.id = 'set-section-' + name;
+      heading.hidden = names.length === 1;
+      section.setAttribute('aria-labelledby', heading.id);
+      const card = el('div', null, 'setCard');
+      for (const row of described.get(name)) {
+        const view = renderRow(row, commit, openPage);
+        rows.push(row);
+        views.push(view);
+        card.append(view.node);
+      }
+      section.append(heading, card);
+      return section;
+    });
+    sections.push(...parts);
+    const node = el('button', null, 'setRow setEntry');
+    node.type = 'button';
+    const label = t('settings.section.' + id);
+    const about = el('small', null, 'setHint');
+    const words = el('span', null, 'setText');
+    words.append(el('span', label, 'setLabel'), about);
+    node.append(glyph(icon), words, glyph(NEXT));
+    node.onclick = () => openPage(label, () => parts);
+    entries.push({ node, about, parts });
+    menu.append(node);
   }
   const footer = el('div', null, 'setSection');
   const card = el('div', null, 'setCard');
   card.append(reset);
   footer.append(card, status);
 
-  body.append(...sections, footer);
+  body.append(menu, footer);
   ctx.content.append(header, body);
   sync();
   return { sync, back };
