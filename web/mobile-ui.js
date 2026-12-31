@@ -22,6 +22,7 @@ export function installMobileUI({
 }) {
   const mouseDock = $('mouseDock');
   const dockKeyboard = $('dockKeyboard');
+  const dockSpaces = $('dockSpaces');
   const mouseButton = $('mouseButton');
   const keyBar = $('keyBar');
   const softKeyboard = $('softKeyboard');
@@ -62,6 +63,10 @@ export function installMobileUI({
       setDockHidden(dockKeyboard, kbOpen);
       dockKeyboard.setAttribute('aria-pressed', String(kbOpen));
       dockKeyboard.hidden = false;
+    }
+    if (dockSpaces) {
+      setDockHidden(dockSpaces, kbOpen);
+      dockSpaces.hidden = getHost()?.platform !== 'macos';
     }
     mouseButton.setAttribute('aria-pressed', String(mouseOn));
     if (mouseOn) input.showCursor();
@@ -242,6 +247,65 @@ export function installMobileUI({
     mouseWheel.addEventListener('pointerup', (e) => endWheel(e, true));
     mouseWheel.addEventListener('pointercancel', (e) => endWheel(e, false));
     mouseWheel.addEventListener('lostpointercapture', (e) => endWheel(e, false));
+  }
+
+  if (dockSpaces) {
+    const FIRE_PX = 22;
+    const REARM_PX = 10;
+    let stick = null;
+    let moved = false;
+    const combo = (modCode, keyCode) => {
+      input.flushPendingTap?.();
+      input.keyCombo(modCode, keyCode);
+    };
+    const setKnob = (x, y) => {
+      dockSpaces.style.setProperty('--knob-x', x.toFixed(1) + 'px');
+      dockSpaces.style.setProperty('--knob-y', y.toFixed(1) + 'px');
+    };
+    const release = (e) => {
+      if (e.pointerId !== stick?.id) return;
+      stick = null;
+      dockSpaces.classList.remove('held');
+      setKnob(0, 0);
+    };
+    dockSpaces.addEventListener('mousedown', (e) => e.preventDefault());
+    dockSpaces.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (stick) return;
+      stick = { id: e.pointerId, x: e.clientX, y: e.clientY, fired: false };
+      moved = false;
+      dockSpaces.classList.add('held');
+      try { dockSpaces.setPointerCapture(e.pointerId); } catch {}
+    });
+    dockSpaces.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== stick?.id) return;
+      const dx = e.clientX - stick.x;
+      const dy = e.clientY - stick.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist >= 8) moved = true;
+      const pull = dist ? (5 * Math.tanh(dist / 20)) / dist : 0;
+      setKnob(dx * pull, dy * pull);
+      if (stick.fired) {
+        if (dist < REARM_PX) stick.fired = false;
+        return;
+      }
+      if (dist < FIRE_PX) return;
+      if (Math.abs(dx) > Math.abs(dy)) combo('ControlLeft', dx < 0 ? 'ArrowLeft' : 'ArrowRight');
+      else if (dy < 0) combo('ControlLeft', 'ArrowUp');
+      else {
+        input.flushPendingTap?.();
+        input.keyTap('Escape');
+      }
+      stick.fired = true;
+    });
+    dockSpaces.addEventListener('pointerup', release);
+    dockSpaces.addEventListener('pointercancel', release);
+    dockSpaces.addEventListener('lostpointercapture', release);
+    dockSpaces.onclick = (e) => {
+      e.stopPropagation();
+      if (moved && e.detail) return;
+      combo('MetaLeft', 'Space');
+    };
   }
 
   const KB_DISMISS_DEBOUNCE_MS = 300;

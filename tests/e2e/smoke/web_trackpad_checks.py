@@ -12,6 +12,96 @@ from .web_desktop_checks import DIRECT_TOUCH_INIT_SCRIPT
 from .web_harness import close_cdp_target, open_cdp_target
 
 
+def run_spaces_stick_check(cdp: Any, base_url: str, status_state: dict[str, Any], wait_until: Any) -> None:
+    previous = dict(status_state)
+    target, sid = open_cdp_target(cdp)
+    try:
+        cdp.call('Emulation.setTouchEmulationEnabled', {'enabled': True, 'maxTouchPoints': 5}, session_id=sid)
+        cdp.call('Page.addScriptToEvaluateOnNewDocument', {'source': DIRECT_TOUCH_INIT_SCRIPT}, session_id=sid)
+
+        def touch(kind: str, points: list[dict[str, float]]) -> None:
+            cdp.call('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': points}, session_id=sid)
+
+        def rect(element: str) -> dict[str, float]:
+            return cdp.evaluate(f"document.getElementById('{element}').getBoundingClientRect().toJSON()", sid)
+
+        def load(platform: str, width: int, height: int) -> None:
+            status_state.clear()
+            status_state.update(_desktop_status('spaces-stick'), platform=platform)
+            cdp.call('Emulation.setDeviceMetricsOverride', {
+                'width': width, 'height': height, 'deviceScaleFactor': 2, 'mobile': True,
+            }, session_id=sid)
+            cdp.call('Page.navigate', {'url': f'{base_url}/display/spaces-stick'}, session_id=sid)
+            wait_until(lambda: cdp.evaluate("window.__directInputOpen === true && !document.getElementById('dockKeyboard').hidden", sid),
+                       'Spaces stick input did not open')
+            cdp.evaluate("document.getElementById('connection').style.display = 'none'", sid)
+
+        load('windows', 390, 844)
+        if not cdp.evaluate("document.getElementById('dockSpaces').hidden", sid):
+            raise RuntimeError('Spaces stick is visible for a Windows host')
+
+        for width, height in [(320, 568), (390, 844), (430, 932), (844, 390)]:
+            load('macos', width, height)
+            stick, keyboard = rect('dockSpaces'), rect('dockKeyboard')
+            if stick['left'] < 0 or abs(stick['left'] + keyboard['right'] - width) > 1 or abs(stick['top'] - keyboard['top']) > 1:
+                raise RuntimeError(f'Spaces stick does not mirror the keyboard button at {width}x{height}: {stick} {keyboard}')
+            middle = stick['top'] + stick['height'] / 2
+            hits = [cdp.evaluate(f"document.elementFromPoint({x}, {y})?.closest('button, #mouseDock')?.id", sid) for x, y in [
+                (stick['left'] - 10, middle), (stick['right'] + 9, middle),
+                (stick['left'] + 23, stick['top'] - 13), (stick['left'] + 23, stick['bottom'] + 13),
+            ]]
+            if hits != ['dockSpaces'] * 4:
+                raise RuntimeError(f'Spaces stick hit area is too small at {width}x{height}: {hits}')
+            dock = rect('mouseDock')
+            if cdp.evaluate(f"document.elementFromPoint({dock['left'] + 2}, {dock['bottom'] - 10})?.closest('button, #mouseDock')?.id", sid) != 'mouseDock':
+                raise RuntimeError(f'Spaces stick hit area covers the mouse dock at {width}x{height}')
+            if os.environ.get('TAILREMOTE_WEB_SCREENSHOTS'):
+                path = Path(os.environ['TAILREMOTE_WEB_SCREENSHOTS'])
+                path.mkdir(parents=True, exist_ok=True)
+                shot = cdp.call('Page.captureScreenshot', {'format': 'png'}, session_id=sid)
+                (path / f'spaces-{width}x{height}.png').write_bytes(base64.b64decode(shot['data']))
+
+        load('macos', 390, 844)
+        cdp.evaluate("""(() => {
+          window.__stickKeys = [];
+          window.__directInputCh.send = (data) => {
+            const b = new Uint8Array(data.buffer || data, data.byteOffset || 0, data.byteLength);
+            if (b[0] === 5 || b[0] === 6)
+              window.__stickKeys.push([b[0], b[1], new TextDecoder().decode(b.subarray(4, 4 + b[3]))]);
+          };
+        })()""", sid)
+
+        def combo(modifier: str, bit: int, code: str) -> list[list[Any]]:
+            return [[5, bit, modifier], [5, bit, code], [6, bit, code], [6, 0, modifier]]
+
+        left, right, up = (combo('ControlLeft', 2, code) for code in ('ArrowLeft', 'ArrowRight', 'ArrowUp'))
+        gestures: list[tuple[str, list[tuple[int, int]], list[list[Any]]]] = [
+            ('tap', [], combo('MetaLeft', 8, 'Space')),
+            ('left', [(-12, 0), (-30, 2), (-60, 4)], left),
+            ('right', [(12, 0), (30, 2), (60, 4)], right),
+            ('up', [(0, -12), (2, -30), (4, -60)], up),
+            ('down', [(0, 12), (0, 30)], [[5, 0, 'Escape'], [6, 0, 'Escape']]),
+            ('short drag', [(8, 0), (14, 0)], []),
+            ('right twice', [(30, 0), (2, 0), (30, 0)], right + right),
+        ]
+        stick = rect('dockSpaces')
+        cx, cy = stick['left'] + stick['width'] / 2, stick['top'] + stick['height'] / 2
+        for name, moves, expected in gestures:
+            cdp.evaluate('window.__stickKeys.length = 0', sid)
+            touch('touchStart', [{'x': cx, 'y': cy, 'id': 1}])
+            for dx, dy in moves:
+                touch('touchMove', [{'x': cx + dx, 'y': cy + dy, 'id': 1}])
+            touch('touchEnd', [])
+            cdp.evaluate('new Promise(r => setTimeout(r, 100))', sid)
+            actual = cdp.evaluate('window.__stickKeys', sid)
+            if actual != expected:
+                raise RuntimeError(f'Spaces stick {name} failed: expected={expected} actual={actual}')
+    finally:
+        close_cdp_target(cdp, target, sid, clear_touch=True)
+        status_state.clear()
+        status_state.update(previous)
+
+
 def run_trackpad_bottom_check(cdp: Any, base_url: str, status_state: dict[str, Any], wait_until: Any) -> None:
     previous = dict(status_state)
     status_state.clear()

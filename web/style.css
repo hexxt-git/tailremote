@@ -1210,7 +1210,8 @@ body.view-mode {
     box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1),
     background-color 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
-#dockKeyboard {
+#dockKeyboard,
+#dockSpaces {
   position: absolute;
   z-index: 2;
   left: 50%;
@@ -1300,9 +1301,60 @@ body.view-mode {
 #dockKeyboard[hidden] {
   display: none;
 }
-#dockKeyboard .icon {
-  width: 20px;
-  height: 20px;
+#dockSpaces {
+  --dock-x: -147px;
+  transform: translate3d(var(--dock-x), 0, 0);
+}
+@media (min-width: 390px) {
+  #dockSpaces {
+    --dock-x: -158px;
+  }
+}
+@media (min-width: 430px) {
+  #dockSpaces {
+    --dock-x: -162px;
+  }
+}
+#dockSpaces.dock-hidden {
+  opacity: 0;
+  transform: translate3d(var(--dock-x), 18px, 0) scale(0.86);
+  pointer-events: none;
+}
+#viewer:has(#mouseDock.dragging) #dockSpaces {
+  opacity: 0;
+  transform: translate3d(var(--dock-x), 0, 0) scale(0.86);
+  pointer-events: none;
+}
+#dockSpaces.held {
+  border-color: rgba(96, 165, 250, 0.65);
+}
+#dockSpaces[hidden] {
+  display: none;
+}
+/* Hit area. The right side stops at the edge of #mouseDock. */
+#dockSpaces::after {
+  content: '';
+  position: absolute;
+  inset: -16px -12px -16px -16px;
+  border-radius: 24px;
+}
+#dockKeyboard svg,
+#dockSpaces svg {
+  width: 44px;
+  height: 44px;
+  pointer-events: none;
+}
+#dockSpaces path {
+  opacity: 0.6;
+}
+#dockSpaces .spacesKnob {
+  fill: rgba(255, 255, 255, 0.16);
+  transform: translate(var(--knob-x, 0px), var(--knob-y, 0px));
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#dockSpaces.held .spacesKnob {
+  fill: rgba(59, 130, 246, 0.6);
+  transition: none;
 }
 #mouseDock .mouseKey {
   min-width: 0;
