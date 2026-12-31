@@ -11,11 +11,14 @@ actor WindowControl {
 
     static let shared = WindowControl()
 
-    private var filled: (window: AXUIElement, original: CGRect)?
+    private var filled: [(window: AXUIElement, original: CGRect)] = []
 
     /// `visible` holds each screen's usable area in Accessibility's top-left coordinates.
-    func perform(_ action: Action, pid: pid_t, visible: [CGRect]) throws {
+    /// Fills `target` when given, otherwise the screen the window is on.
+    func perform(_ action: Action, pid: pid_t, visible: [CGRect], target: CGRect? = nil) async throws {
         guard AXIsProcessTrusted() else { throw PlatformError("Accessibility access is off.", status: 409) }
+        // Accessibility would change our own windows on this thread, and AppKit crashes off the main one.
+        guard pid != getpid() else { throw PlatformError("No window to resize.", status: 409) }
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 1)
         guard let window = Self.window(of: app), let frame = Self.frame(of: window) else {
@@ -26,16 +29,30 @@ actor WindowControl {
             try Self.set(window, "AXFullScreen", (!isFullScreen) as CFBoolean)
             return
         }
-        guard let screen = Self.screen(for: frame, in: visible) else {
+        let current = Self.screen(for: frame, in: visible)
+        guard let screen = target ?? current else {
             throw PlatformError("No window to resize.", status: 409)
         }
-        if Self.fills(frame, screen), let filled, CFEqual(filled.window, window) {
-            self.filled = nil
-            try Self.move(window, to: filled.original)
-        } else {
-            try Self.move(window, to: screen)
-            filled = (window, frame)
+        let index = filled.firstIndex { CFEqual($0.window, window) }
+        if Self.fills(frame, screen), let index {
+            try await Self.moveAcross(window, to: filled.remove(at: index).original)
+            return
         }
+        // A window brought from another screen still belongs there after this one changes size.
+        if let index, current == screen, Self.screen(for: filled[index].original, in: visible) != screen {
+            try await Self.moveAcross(window, to: screen)
+            return
+        }
+        if let index { filled.remove(at: index) }
+        filled.append((window, frame))
+        try await Self.moveAcross(window, to: screen)
+    }
+
+    @MainActor
+    static func visibleFrame(of display: CGDirectDisplayID) -> CGRect? {
+        let key = NSDeviceDescriptionKey("NSScreenNumber")
+        let index = NSScreen.screens.firstIndex { ($0.deviceDescription[key] as? NSNumber)?.uint32Value == display }
+        return index.map { visibleFrames()[$0] }
     }
 
     @MainActor
@@ -90,6 +107,16 @@ actor WindowControl {
     private static func set(_ window: AXUIElement, _ attribute: String, _ value: CFTypeRef) throws {
         guard AXUIElementSetAttributeValue(window, attribute as CFString, value) == .success else {
             throw PlatformError("This window can't be resized.", status: 409)
+        }
+    }
+
+    /// An app keeps limiting a window to its old screen's height until it notices the new screen.
+    private static func moveAcross(_ window: AXUIElement, to target: CGRect) async throws {
+        try move(window, to: target)
+        for _ in 0..<4 {
+            try await Task.sleep(for: .milliseconds(120))
+            guard let now = frame(of: window), !fills(now, target) else { return }
+            try move(window, to: target)
         }
     }
 

@@ -57,11 +57,11 @@ Nineteen layouts, sorted by use. Add a Spaces stick, a right-click button, a scr
 | | |
 | :--- | :--- |
 | **Saved computers** | Finds the others on your network, scans the QR code, wakes Macs on the same Wi-Fi and reconnects by itself |
-| **Fits your screen** | A virtual display takes your phone's shape and stays clear of the camera |
+| **Fits your screen** | A virtual display takes your phone's shape and stays clear of the camera. Zoom sets how much fits |
 | **Trackpad or touchscreen** | Move a pointer, or tap things directly. Double-tap and hold to drag |
 | **Microphone** | Talk to your Mac through your phone, always on or hold-to-talk |
 | **Files and clipboard** | Paste text and images from your phone, or send files to the open app |
-| **Windows** | One button makes the front window fill the screen. Hold it for full screen |
+| **Windows** | One button brings the front window to the screen you're viewing and fills it. Tap again to put it back, hold for full screen |
 | **Haptics** | Light ticks on keys and buttons, with adjustable strength |
 | **Themes and languages** | Light, dark or automatic, in 9 languages. Some translations are by machine, and corrections are welcome |
 

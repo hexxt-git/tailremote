@@ -167,6 +167,10 @@ function describeSections(ctx) {
           return ctx.getDisplay()?.isVirtual ? '' : t('settings.needVirtual');
         },
       },
+      range('zoom', percent, {
+        hint: true,
+        state: () => (touchViewer && isMac() && ctx.getDisplay()?.isVirtual && ctx.getFit().browser ? '' : null),
+      }),
       onOff('sideSpace', {
         hint: true,
         state: () => (touchViewer && isMac() && ctx.getDisplay()?.isVirtual && ctx.getFit().browser ? '' : null),

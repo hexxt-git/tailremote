@@ -329,7 +329,8 @@ final class HostController {
                     throw PlatformError("Unknown window action.", status: 400)
                 }
                 guard let app = await focusedApp() else { throw PlatformError("No window to resize.", status: 409) }
-                try await WindowControl.shared.perform(action, pid: app.pid, visible: WindowControl.visibleFrames())
+                let target = (body["display"] as? String).flatMap(displays.resolve).flatMap(WindowControl.visibleFrame)
+                try await WindowControl.shared.perform(action, pid: app.pid, visible: WindowControl.visibleFrames(), target: target)
                 response = [:] as [String: String]
             case ("POST", "/api/clipboard"):
                 response = try await handleClipboardPost(req)

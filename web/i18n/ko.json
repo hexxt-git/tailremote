@@ -199,6 +199,8 @@
   "settings.section.picture": "화면",
   "settings.section.sound": "소리",
   "settings.section.files": "파일",
+  "settings.zoom": "확대/축소",
+  "settings.zoom.hint": "낮을수록 화면에 더 많이 표시됩니다",
   "settings.sideSpace": "좌우 여백",
   "settings.sideSpace.hint": "가로 모드에서 카메라와 가장자리를 피합니다",
   "settings.uploadTo": "파일을 보낼 위치",

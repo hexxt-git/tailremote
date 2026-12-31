@@ -1,7 +1,7 @@
 import { api, readStorage, writeStorage } from './api.js';
 import { canReceiveHEVC, setAudioOffer } from './codec.js';
 import { outdatedSide, supports } from './compat.js';
-import { bumpDisplayModeVersion, fitArea, neighbourDisplay, normalizeMacVirtualTarget, resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget } from './display-mode.js';
+import { bumpDisplayModeVersion, fitArea, neighbourDisplay, normalizeMacVirtualTarget, resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget, zoomScale } from './display-mode.js';
 import { installDisplaySwitcher } from './display-switcher.js';
 import { clickHaptic } from './haptics.js';
 import { initLanguage, onLanguageChange, t } from './i18n.js';
@@ -680,7 +680,12 @@ function startViewer() {
     const root = getComputedStyle(document.documentElement);
     const [top, left, right] = ['top', 'left', 'right'].map((edge) => parseFloat(root.getPropertyValue('--safe-' + edge)) || 0);
     const area = fitArea({ width, height, cutouts: { top, left, right }, sides: getSetting('sideSpace') === 'on' });
-    return normalizeMacVirtualTarget({ ...area, hiDPI });
+    const portrait = screen.orientation?.type?.startsWith('portrait') ?? window.innerHeight >= window.innerWidth;
+    // The keyboard takes height from the page, so in landscape only the screen knows the short side.
+    const short = portrait ? window.innerWidth : Math.min(screen.width, screen.height);
+    const scale = zoomScale({ short, portrait, zoom: getSetting('zoom') });
+    const even = (length) => Math.round((length * scale) / 2) * 2;
+    return normalizeMacVirtualTarget({ width: even(area.width), height: even(area.height), hiDPI });
   }
 
   function syncFitLayout() {
@@ -739,6 +744,7 @@ function startViewer() {
     scheduleFit();
   };
   onSetting('sideSpace', () => scheduleFit(0));
+  onSetting('zoom', () => scheduleFit(250));
   window.addEventListener('resize', onFitChange);
   window.visualViewport?.addEventListener('resize', onFitChange);
   document.addEventListener('fullscreenchange', onFitChange);
@@ -934,7 +940,7 @@ function startViewer() {
   let fillHeld = false;
   const resizeWindow = (action) => {
     clickHaptic();
-    api('/api/window', 'POST', { action }).catch((error) => transfer.showToast(error.message, 3000));
+    api('/api/window', 'POST', { action, display: display?.id }).catch((error) => transfer.showToast(error.message, 3000));
   };
   fillButton.addEventListener('pointerdown', () => {
     fillHeld = false;

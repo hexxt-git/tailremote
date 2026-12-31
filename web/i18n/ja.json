@@ -199,6 +199,8 @@
   "settings.section.picture": "映像",
   "settings.section.sound": "音声",
   "settings.section.files": "ファイル",
+  "settings.zoom": "ズーム",
+  "settings.zoom.hint": "小さくすると表示できる範囲が広がります",
   "settings.sideSpace": "左右の余白",
   "settings.sideSpace.hint": "横向きでカメラと端を避けます",
   "settings.uploadTo": "ファイルの送信先",

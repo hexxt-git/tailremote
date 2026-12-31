@@ -77,6 +77,14 @@ export function fitArea({ width, height, cutouts = {}, sides = true }) {
   return { width, height: height - 2 * fitStrip(height, top) };
 }
 
+/** Points along the short side of a phone at 100%: enough for most Mac apps to lay out properly. */
+const ZOOM_BASE = { portrait: 820, landscape: 700 };
+
+/** How many Mac points one point of this screen shows. `short` is the length of its short side. */
+export function zoomScale({ short, portrait, zoom }) {
+  return (Math.max(short, portrait ? ZOOM_BASE.portrait : ZOOM_BASE.landscape) * 100) / zoom / short;
+}
+
 export function normalizeMacVirtualTarget({ width, height, hiDPI }) {
   const limit = hiDPI ? 4096 : 8192;
   if (!(width >= 1 && height >= 1 && width <= limit && height <= limit)) {

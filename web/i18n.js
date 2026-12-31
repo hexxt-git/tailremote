@@ -218,6 +218,8 @@ const EN_DICT = {
   "settings.section.picture": "Picture",
   "settings.section.sound": "Sound",
   "settings.section.files": "Files",
+  "settings.zoom": "Zoom",
+  "settings.zoom.hint": "Lower fits more on the screen",
   "settings.sideSpace": "Space at the sides",
   "settings.sideSpace.hint": "In landscape, keeps clear of the camera and edges",
   "settings.uploadTo": "Send files to",

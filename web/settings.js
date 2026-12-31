@@ -31,6 +31,7 @@ export const SETTINGS = {
   codec: ['auto', 'H264', 'H265'],
   toolbarDelay: ['2', '5', '10'],
   sideSpace: ['on', 'off'],
+  zoom: { min: 70, max: 130, step: 5, value: 100 },
   uploadTo: ['paste', 'downloads', 'desktop'],
   theme: ['auto', 'light', 'dark'],
 };

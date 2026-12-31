@@ -199,6 +199,8 @@
   "settings.section.picture": "画面",
   "settings.section.sound": "声音",
   "settings.section.files": "文件",
+  "settings.zoom": "缩放",
+  "settings.zoom.hint": "数值越小，屏幕显示的内容越多",
   "settings.sideSpace": "两侧留白",
   "settings.sideSpace.hint": "横屏时避开摄像头和边缘",
   "settings.uploadTo": "文件发送到",

@@ -199,6 +199,8 @@
   "settings.section.picture": "Bild",
   "settings.section.sound": "Ton",
   "settings.section.files": "Dateien",
+  "settings.zoom": "Zoom",
+  "settings.zoom.hint": "Niedriger zeigt mehr auf dem Bildschirm",
   "settings.sideSpace": "Platz an den Seiten",
   "settings.sideSpace.hint": "Hält im Querformat Abstand zu Kamera und Rändern",
   "settings.uploadTo": "Dateien senden an",
