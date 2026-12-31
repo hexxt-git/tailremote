@@ -233,3 +233,64 @@ def run_trackpad_bottom_check(cdp: Any, base_url: str, status_state: dict[str, A
         close_cdp_target(cdp, target, sid, clear_touch=True)
         status_state.clear()
         status_state.update(previous)
+
+
+def run_long_drag_check(cdp: Any, base_url: str, status_state: dict[str, Any], wait_until: Any) -> None:
+    """A drag survives a second finger, and goes on when that finger takes over."""
+    previous = dict(status_state)
+    status_state.clear()
+    status_state.update(_desktop_status('long-drag'), platform='macos')
+    target, sid = open_cdp_target(cdp)
+    try:
+        cdp.call('Emulation.setTouchEmulationEnabled', {'enabled': True, 'maxTouchPoints': 5}, session_id=sid)
+        cdp.call('Page.addScriptToEvaluateOnNewDocument', {'source': "localStorage.removeItem('tailremote.touchMode');" + DIRECT_TOUCH_INIT_SCRIPT}, session_id=sid)
+        cdp.call('Emulation.setDeviceMetricsOverride', {'width': 390, 'height': 844, 'deviceScaleFactor': 2, 'mobile': True}, session_id=sid)
+        cdp.call('Page.navigate', {'url': f'{base_url}/display/long-drag'}, session_id=sid)
+        wait_until(lambda: cdp.evaluate("window.__directInputOpen === true", sid), 'Trackpad input did not open')
+        cdp.evaluate("""(async () => {
+          document.getElementById('connection').hidden = true;
+          const canvas = document.createElement('canvas');
+          canvas.width = 1920; canvas.height = 1080;
+          canvas.getContext('2d').fillRect(0, 0, 1920, 1080);
+          const video = document.getElementById('screen');
+          video.srcObject = canvas.captureStream(5); await video.play();
+          video.dispatchEvent(new Event('resize'));
+          window.__buttons = [];
+          window.__directInputCh.send = (data) => {
+            const b = new Uint8Array(data.buffer || data, data.byteOffset || 0, data.byteLength);
+            if (b[0] === 2 || b[0] === 3) window.__buttons.push(b[0] === 2 ? 'down' : 'up');
+          };
+        })()""", sid)
+        wait_until(lambda: cdp.evaluate("!document.getElementById('touchCursor').hidden", sid), 'Trackpad did not render')
+
+        def touch(kind: str, *points: tuple[int, int, int]) -> None:
+            cdp.call('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [{'id': i, 'x': x, 'y': y} for i, x, y in points]}, session_id=sid)
+
+        def cursor() -> float:
+            return cdp.evaluate("new DOMMatrixReadOnly(getComputedStyle(document.getElementById('touchCursor')).transform).m41", sid)
+
+        touch('touchStart', (1, 120, 300))
+        touch('touchEnd')
+        touch('touchStart', (1, 120, 300))
+        for x in range(130, 171, 10):
+            touch('touchMove', (1, x, 300))
+        first = cursor()
+        touch('touchStart', (1, 170, 300), (2, 120, 420))
+        for x in range(180, 221, 10):
+            touch('touchMove', (1, x, 300), (2, 120, 420))
+        second = cursor()
+        touch('touchEnd', (2, 120, 420))
+        for x in range(130, 171, 10):
+            touch('touchMove', (2, x, 420))
+        third = cursor()
+        held = cdp.evaluate('window.__buttons', sid)
+        touch('touchEnd')
+        cdp.evaluate('new Promise(r => setTimeout(r, 350))', sid)
+        done = cdp.evaluate('window.__buttons', sid)
+        if held != ['down', 'up', 'down'] or done != held + ['up'] or not first < second < third:
+            raise RuntimeError(f'Long drag failed: held={held}, done={done}, cursor={first}, {second}, {third}')
+        print(f'long drag: cursor {first:.0f} -> {second:.0f} -> {third:.0f}, buttons {done}')
+    finally:
+        close_cdp_target(cdp, target, sid, clear_touch=True)
+        status_state.clear()
+        status_state.update(previous)

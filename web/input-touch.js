@@ -276,6 +276,24 @@ export function installTouchInput({
     return { x: x / touches.length, y: y / touches.length };
   }
 
+  const places = (touches) => new Map(Array.from(touches, (t) => [t.identifier, { x: t.clientX, y: t.clientY }]));
+
+  /** Follows whichever finger moved most, so another one can rest on the picture or take over. */
+  function followDrag(touches) {
+    let far = { x: 0, y: 0, at: gesture.last };
+    for (const t of touches) {
+      const from = gesture.fingers.get(t.identifier);
+      const at = { x: t.clientX, y: t.clientY };
+      gesture.fingers.set(t.identifier, at);
+      if (from && Math.hypot(at.x - from.x, at.y - from.y) > Math.hypot(far.x, far.y)) far = { x: at.x - from.x, y: at.y - from.y, at };
+    }
+    gesture.last = far.at;
+    if (!far.x && !far.y) return;
+    gesture.moved = true;
+    moveMouse(far.x, far.y);
+    pointer('move', 0, modifiers());
+  }
+
   function span(touches) {
     return Math.hypot(
       touches[1].clientX - touches[0].clientX,
@@ -597,6 +615,10 @@ export function installTouchInput({
         renderCursor();
       }
       if (event.cancelable) event.preventDefault();
+      if (gesture?.drag && !gesture.direct) {
+        gesture.fingers = places(event.targetTouches);
+        return;
+      }
       const caughtInertia = Boolean(inertiaRaf && Math.hypot(inertiaVx, inertiaVy) >= INERTIA_CATCH_SPEED);
       stopPanInertia();
       zoom.stopSettle?.();
@@ -644,6 +666,7 @@ export function installTouchInput({
         dragArm,
         tapDrag: false,
         count,
+        fingers: places(touches),
         last: p,
         start: p,
         direct,
@@ -710,6 +733,7 @@ export function installTouchInput({
       if (!gesture || !zoom.frame) return;
       if (event.cancelable) event.preventDefault();
       const g = gesture;
+      if (g.drag && !g.direct) return followDrag(event.changedTouches);
       const touches = event.targetTouches;
       if (touches.length !== g.count) {
         stopEdgeAutoPan();
@@ -803,6 +827,7 @@ export function installTouchInput({
       }
       g.moved = true;
       g.last = p;
+      g.fingers = places(touches);
       if (g.direct && g.drag) updateEdgeAutoPan();
     },
     { passive: false },
@@ -815,7 +840,10 @@ export function installTouchInput({
       if (event.cancelable) event.preventDefault();
       stopEdgeAutoPan();
       clearTimeout(holdTimer);
-      if (event.targetTouches.length) return;
+      if (event.targetTouches.length) {
+        gesture.fingers = places(event.targetTouches);
+        return;
+      }
       // A thumb that rested on a game's picture was aiming, so lifting it must not click.
       const rested = isLooking() && gesture.count === 1 && performance.now() - gesture.startedAt > 300;
       if (gesture.drag) dropDrag();
